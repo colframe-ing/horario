@@ -96,30 +96,7 @@
   }
   function hoyISO() { return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' }); }
 
-  function toast(msg, tipo = 'info', dur = 3500) {
-    const c = { info: ['#EFF6FF', '#1E40AF', 'ℹ'], success: ['#F0FDF4', '#15803D', '✓'],
-                warning: ['#FFFBEB', '#A16207', '⚠'], error: ['#FEF2F2', '#B91C1C', '✕'] }[tipo]
-             || ['#EFF6FF', '#1E40AF', 'ℹ'];
-    const d = document.createElement('div');
-    d.style.cssText = `pointer-events:auto;background:${c[0]};color:${c[1]};border:1px solid ${c[1]}33;` +
-      'border-radius:10px;padding:12px 16px;min-width:240px;max-width:380px;font-size:0.86rem;' +
-      'font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,.08);display:flex;gap:10px;';
-    d.innerHTML = '<span>' + c[2] + '</span><span style="flex:1;">' + esc(msg) + '</span>';
-    $('toastContainer').appendChild(d);
-    setTimeout(() => { d.style.opacity = '0'; d.style.transition = 'opacity .3s'; }, dur - 300);
-    setTimeout(() => d.remove(), dur);
-  }
 
-  function manejarError(e, ctx) {
-    console.error(ctx, e);
-    const msg = (e && e.name === 'ApiError') ? e.message : 'Ocurrió un error inesperado.';
-    if (e && e.tipo === 'auth') {
-      toast(msg + ' Vuelve a iniciar sesión.', 'error', 4000);
-      setTimeout(() => { clearSession(); window.location.replace('index.html'); }, 1500);
-      return;
-    }
-    toast(msg, 'error', 5000);
-  }
 
   /** Confirmación. pedirMotivo=true muestra un input y resuelve con el texto. */
   function confirmar({ titulo = 'Confirmar', mensaje, btnOk = 'Confirmar', peligro = false, pedirMotivo = false }) {

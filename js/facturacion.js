@@ -66,21 +66,6 @@
       (archivo ? '&archivo=' + encodeURIComponent(archivo) : '') + '">' + t + '</a>';
   }
 
-  function toast(msg, tipo) {
-    var cont = document.getElementById('toastContainer');
-    var el = document.createElement('div');
-    var bg = tipo === 'error' ? '#DC2626' : (tipo === 'ok' ? '#16A34A' : '#071D49');
-    el.style.cssText = 'pointer-events:auto;background:' + bg + ';color:#fff;padding:10px 16px;border-radius:10px;' +
-      'font-size:0.82rem;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,0.2);max-width:340px;';
-    el.textContent = msg;
-    cont.appendChild(el);
-    setTimeout(function () { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; }, 3200);
-    setTimeout(function () { el.remove(); }, 3600);
-  }
-  function manejarError(e) {
-    if (e && e.tipo === 'auth') { clearSession(); location.href = 'index.html'; return; }
-    toast((e && e.message) ? e.message : 'Ocurrió un error', 'error');
-  }
   function money(n) {
     if (n == null || n === '' || isNaN(Number(n))) return '—';
     var v = Number(n);

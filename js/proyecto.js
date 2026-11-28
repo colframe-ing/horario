@@ -34,16 +34,6 @@
   function fmtMoney(n){ if(n==null||n===''||isNaN(Number(n)))return '—'; return '$'+Number(n).toLocaleString('es-CO',{maximumFractionDigits:0}); }
   function fechaCorta(iso){ if(!iso)return '—'; var p=String(iso).substring(0,10).split('-'); if(p.length<3)return '—'; return parseInt(p[2])+' '+MESES_COR[parseInt(p[1])-1]+' '+p[0]; }
   function nUnidades(n){ return n+(n>1?' unidades':' unidad'); }
-  function toast(msg,tipo){
-    var c=document.getElementById('toastContainer'), el=document.createElement('div');
-    el.style.cssText='pointer-events:auto;background:'+(tipo==='error'?'#DC2626':(tipo==='ok'?'#16A34A':'#071D49'))+';color:#fff;padding:10px 16px;border-radius:10px;font-size:0.82rem;font-weight:600;max-width:320px;';
-    el.textContent=msg; c.appendChild(el); setTimeout(function(){el.remove();},4000);
-  }
-  function manejarError(e) {
-    if (e && e.tipo === 'auth') { clearSession(); location.href = 'index.html'; return true; }
-    toast((e && e.message) || 'Ocurrió un error', 'error');
-    return false;
-  }
 
   // Los estados los deriva `_estadoCotizacion` en el backend — la MISMA función
   // que usan cotizaciones y el cierre de carpetas. Aquí solo se rotulan.

@@ -78,15 +78,6 @@
   var PALETA_GANTT = ['#0072CE','#16A34A','#DB2777','#D97706','#7C3AED','#0891B2','#DC2626','#4F46E5','#059669','#CA8A04'];
 
   // ── Utilidades ──
-  function toast(msg, tipo){
-    var c=document.getElementById('toastContainer'), el=document.createElement('div');
-    var bg=tipo==='error'?'#DC2626':(tipo==='ok'?'#16A34A':'#071D49');
-    el.style.cssText='pointer-events:auto;background:'+bg+';color:#fff;padding:10px 16px;border-radius:10px;font-size:0.82rem;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,0.2);max-width:320px;';
-    el.textContent=msg; c.appendChild(el);
-    setTimeout(function(){el.style.opacity='0';el.style.transition='opacity .3s';},2600);
-    setTimeout(function(){el.remove();},3000);
-  }
-  function manejarError(e){ if(e&&e.tipo==='auth'){clearSession();location.href='index.html';return;} toast((e&&e.message)?e.message:'Ocurrió un error','error'); }
   function fmtNum(n,d){ if(n==null||n==='')return '—'; var v=Number(n); if(isNaN(v))return '—'; return v.toLocaleString('es-CO',{minimumFractionDigits:d||0,maximumFractionDigits:d||0}); }
   function fechaCorta(iso){ if(!iso)return '—'; var p=String(iso).substring(0,10).split('-'); if(p.length<3)return '—'; return parseInt(p[2])+' '+MESES_COR[parseInt(p[1])-1]; }
   function fmtDias(n){ var v=Number(n); if(isNaN(v))return '—'; return v.toLocaleString('es-CO',{maximumFractionDigits:1})+(v===1?' día':' días'); }

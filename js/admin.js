@@ -2056,35 +2056,10 @@
   }
 
   // ── Manejador unificado de errores ──
-  function manejarError(err, contexto) {
-    console.error(contexto, err);
-    const msg = (err && err.name === 'ApiError') ? err.message : 'Ocurrió un error inesperado.';
-    if (err && err.tipo === 'auth') {
-      toast(msg + ' Vuelve a iniciar sesión.', 'error', 4000);
-      setTimeout(() => { clearSession(); window.location.replace('index.html'); }, 1500);
-      return;
-    }
-    toast(msg, 'error');
-  }
 
   // ── Notificación toast ──
   // tipos: 'info' | 'success' | 'warning' | 'error'
   // Se apilan en #toastContainer (esquina inferior derecha).
-  function toast(mensaje, tipo = 'info', durMs = 3500) {
-    const colores = {
-      info:    { bg: '#EFF6FF', color: '#1E40AF', borde: '#BFDBFE', icono: 'ℹ' },
-      success: { bg: '#F0FDF4', color: '#15803D', borde: '#BBF7D0', icono: '✓' },
-      warning: { bg: '#FFFBEB', color: '#A16207', borde: '#FDE68A', icono: '⚠' },
-      error:   { bg: '#FEF2F2', color: '#B91C1C', borde: '#FECACA', icono: '✕' },
-    };
-    const c = colores[tipo] || colores.info;
-    const div = document.createElement('div');
-    div.style.cssText = `pointer-events:auto;background:${c.bg};color:${c.color};border:1px solid ${c.borde};border-radius:10px;padding:12px 16px;min-width:240px;max-width:360px;box-shadow:0 4px 12px rgba(0,0,0,0.08);font-size:0.88rem;font-weight:600;display:flex;align-items:center;gap:10px;animation:slideIn 0.2s ease;`;
-    div.innerHTML = '<span style="font-size:1.1rem;">' + c.icono + '</span><span style="flex:1;">' + esc(mensaje) + '</span>';
-    document.getElementById('toastContainer').appendChild(div);
-    setTimeout(() => { div.style.opacity = '0'; div.style.transition = 'opacity 0.3s'; }, durMs - 300);
-    setTimeout(() => div.remove(), durMs);
-  }
 
   // ── Helpers de formato ──
 

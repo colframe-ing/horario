@@ -560,17 +560,6 @@
 
   function $(id) { return document.getElementById(id); }
 
-  function toast(msg, tipo) {
-    var cont = $('toastContainer');
-    if (!cont) return;
-    var bg = { success: '#065F46', error: '#B91C1C', warning: '#92400E' }[tipo] || '#1E40AF';
-    var el = document.createElement('div');
-    el.style.cssText = 'background:' + bg + ';color:#fff;padding:12px 16px;border-radius:10px;font-size:0.85rem;' +
-      'font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,0.22);pointer-events:auto;max-width:320px;white-space:pre-line;';
-    el.textContent = msg;
-    cont.appendChild(el);
-    setTimeout(function () { el.remove(); }, 4000);
-  }
 
   function fallo(e, donde) {
     if (e && e.tipo === 'auth') {

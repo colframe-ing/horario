@@ -462,27 +462,6 @@
   }
 
 
-  function toast(msg, tipo) {
-    tipo = tipo || 'info';
-    const container = document.getElementById('toastContainer');
-    if (!container) return;
-    const PALETA = {
-      info:    { bg: '#1E40AF', icon: 'ℹ️' },
-      success: { bg: '#065F46', icon: '✅' },
-      warning: { bg: '#92400E', icon: '⚠️' },
-      error:   { bg: '#B91C1C', icon: '❌' },
-    };
-    const c = PALETA[tipo] || PALETA.info;
-    const el = document.createElement('div');
-    el.style.cssText =
-      'background:' + c.bg + ';color:#fff;padding:12px 16px;border-radius:10px;' +
-      'font-size:0.85rem;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,0.22);' +
-      'pointer-events:auto;display:flex;align-items:center;gap:8px;' +
-      'animation:slideIn 0.25s ease;max-width:320px;line-height:1.4;';
-    el.innerHTML = '<span>' + c.icon + '</span><span>' + esc(msg) + '</span>';
-    container.appendChild(el);
-    setTimeout(function () { el.remove(); }, 4500);
-  }
 
   function confirmar(titulo, mensaje) {
     return new Promise(function (resolve) {
@@ -503,15 +482,6 @@
     });
   }
 
-  function manejarError(e, ctx) {
-    if (e && e.tipo === 'auth') {
-      clearSession();
-      window.location.replace('index.html');
-      return;
-    }
-    toast((e && e.message) || 'Error al ' + ctx + '.', 'error');
-    console.error('[produccion] ' + ctx, e);
-  }
 
   // ── Arrancar ─────────────────────────────────────────────
   if (document.readyState === 'loading') {
