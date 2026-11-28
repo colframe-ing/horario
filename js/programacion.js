@@ -78,7 +78,6 @@
   var PALETA_GANTT = ['#0072CE','#16A34A','#DB2777','#D97706','#7C3AED','#0891B2','#DC2626','#4F46E5','#059669','#CA8A04'];
 
   // ── Utilidades ──
-  function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
   function toast(msg, tipo){
     var c=document.getElementById('toastContainer'), el=document.createElement('div');
     var bg=tipo==='error'?'#DC2626':(tipo==='ok'?'#16A34A':'#071D49');

@@ -37,7 +37,6 @@
   // Funciones puras — `tests/materiales_pantalla.test.js` las extrae por nombre
   // ════════════════════════════════════════════════════════════════════════
 
-  function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
   function fmtNum(n,d){ if(n==null||n==='')return '—'; var v=Number(n); if(isNaN(v))return '—'; return v.toLocaleString('es-CO',{minimumFractionDigits:0,maximumFractionDigits:d==null?2:d}); }
   function fechaCorta(iso){ if(!iso)return '—'; var p=String(iso).substring(0,10).split('-'); if(p.length<3)return '—'; return parseInt(p[2],10)+' '+MESES_COR[parseInt(p[1],10)-1]; }
 

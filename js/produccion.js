@@ -461,11 +461,6 @@
     return (p[2] ? parseInt(p[2]) + ' ' + mes : mes) + ' ' + anio;
   }
 
-  function esc(str) {
-    return String(str == null ? '' : str)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
 
   function toast(msg, tipo) {
     tipo = tipo || 'info';

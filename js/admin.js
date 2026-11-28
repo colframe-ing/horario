@@ -2166,18 +2166,6 @@
            'font-weight:700;">' + b.txt + '</span>';
   }
 
-  function esc(str) {
-    // `str == null ? '' : str` y NO `str || ''` (hallazgo R6-07): con el `||`,
-    // un 0 se convertía en cadena vacía, y donde este panel pinta un cero
-    // —minutos de tardanza, horas, cajas— salía una celda en blanco. En un
-    // tablero de asistencia "vacío" y "cero" son lecturas opuestas.
-    // El `'` se escapa como en las otras siete copias: acá no hay atributo con
-    // comilla simple hoy, pero que las ocho no sean intercambiables es cómo se
-    // cuela la próxima diferencia.
-    return String(str == null ? '' : str)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
 
   function fmtDate(d) {
     return d.getFullYear() + '-' +

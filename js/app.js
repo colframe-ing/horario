@@ -231,10 +231,6 @@
     }).join('');
   }
 
-  function esc(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-  }
 
   // ── Sesión vencida ──────────────────────────────────────────
   // Si el operario tiene una ENTRADA de un día anterior sin cerrar,

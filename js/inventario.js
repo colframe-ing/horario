@@ -39,10 +39,6 @@
   // Funciones puras — `tests/inventario_pantalla.test.js` las extrae por nombre
   // ════════════════════════════════════════════════════════════════════════
 
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
 
   function fmtNum(n, d) {
     if (n == null || n === '') return '—';

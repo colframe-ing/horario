@@ -66,11 +66,6 @@
       (archivo ? '&archivo=' + encodeURIComponent(archivo) : '') + '">' + t + '</a>';
   }
 
-  function esc(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
   function toast(msg, tipo) {
     var cont = document.getElementById('toastContainer');
     var el = document.createElement('div');
