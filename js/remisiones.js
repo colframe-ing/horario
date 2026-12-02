@@ -1186,6 +1186,9 @@
     try {
       const res = await apiRemEnvioAsignar(token, doc.docId, ids.join(','));
       doc.envioId = res.envioId;
+      // R15-07/R17-01: la huella cubre el envío; sin la nueva, el siguiente
+      // Guardar de este mismo editor chocaría contra su propio cambio.
+      if (res.huella) doc._huella = res.huella;
       asignandoEnvio = false;
       toast('Envío asignado', 'success');
     } catch (e) {
@@ -1268,6 +1271,7 @@
       const res = await apiRemCotizacionCambiar(token, doc.docId, moverA.archivo, ids.join(','));
       Object.assign(doc, { cotizacionArchivo: res.archivo, cb: res.cb, version: res.version,
                            proyecto: res.proyecto, envioId: res.envioId });
+      if (res.huella) doc._huella = res.huella;   // R15-07/R17-01: la huella cubre el vínculo
       $('edCb').value = res.cb; $('edVersion').value = res.version; $('edProyecto').value = res.proyecto;
       salirDeMover();
       pintarEnvios();
