@@ -876,8 +876,9 @@
     // (nuevaRemision() nunca llega a este estado: ahí _puedeEditar es true).
     const cajas = doc._detalle.map(l => ({ item: l.item, cajaNum: l.cajaNum === '' ? '' : l.cajaNum }));
     try {
-      await apiRemDetalleCajasSet(token, doc.docId, cajas);
+      const res = await apiRemDetalleCajasSet(token, doc.docId, cajas);
       dirty = false;
+      tomarRotuladas(res);
       toast('Cajas guardadas.', 'success');
     } catch (e) { manejarError(e, 'cajas'); }
     finally { btn.disabled = false; btn.textContent = 'Guardar cajas'; }
@@ -2066,6 +2067,7 @@
       doc._detalle = res.detalle;
       doc.nCajas = res.nCajas;
       doc.pesoTotalKg = res.pesoTotalKg;
+      if (res.cajasRotuladas !== undefined) doc.cajasRotuladas = res.cajasRotuladas;
       editandoDesc.clear();
       dirty = false;
       cerrarModalDividir();
@@ -2409,6 +2411,37 @@
     // las etiquetas de a una eran siete descargas y siete hojas. Acá salen en un
     // solo PDF y, con 2 o 3 por hoja, en dos o tres hojas en total. Los botones
     // por caja se quedan para cuando hay que reimprimir una sola.
+    // Rótulos (PLAN_DESPACHO.md): se pegan al separar, antes de conciliar. El
+    // número de una caja rotulada ya está escrito en el cartón.
+    const rotuladas = new Set(String(doc.cajasRotuladas || '').match(/\d+/g) || []);
+    const conRotulo = n => rotuladas.has(String(n));
+    const faltanRotulo = nums.filter(n => !conRotulo(n)).length;
+    const huecos = [];
+    for (let n = 1; n <= nums.length; n++) if (!porCaja[n]) huecos.push(n);
+    const pasar = nums.filter(n => n > nums.length);
+    const avisoHuecos = huecos.length ? `
+      <div style="flex-basis:100%;border:1px solid #DC2626;border-radius:8px;padding:8px 10px;
+                  font-size:0.78rem;color:#B91C1C;background:#FEF2F2;">
+        <strong>Falta${huecos.length > 1 ? 'n las cajas' : ' la caja'} ${huecos.join(', ')}.</strong>
+        Para conciliar, las cajas van de 1 a ${nums.length} sin saltos: pasa
+        ${pasar.map((n, i) => 'la ' + n + ' a la ' + huecos[i]).join(', ')}
+        y reimprime ${huecos.length > 1 ? 'esos rótulos' : 'ese rótulo'}.
+      </div>` : '';
+    const barraRotulos = doc.docId ? `
+      <div style="flex-basis:100%;display:flex;gap:8px;align-items:center;flex-wrap:wrap;
+                  padding:8px 10px;margin-bottom:4px;border:1px solid var(--cf-gray-mid);
+                  border-radius:8px;background:var(--cf-gray-soft,#F8FAFC);">
+        <strong style="font-size:0.8rem;" title="La etiqueta que se pega al separar: número de caja, proyecto y destinatario. El número de remisión se pega después, con el sticker de la SATO.">Rótulos:</strong>
+        <button class="btn btn-primary btn-sm" id="btnRotulosFaltan" style="font-size:0.74rem;" ${faltanRotulo ? '' : 'disabled'}>
+          ${faltanRotulo ? 'Imprimir los que faltan (' + faltanRotulo + ')' : 'Todas tienen rótulo'}</button>
+        <button class="btn btn-ghost btn-sm" id="btnRotulosTodos" style="font-size:0.74rem;">Todos otra vez</button>
+        <label style="display:flex;align-items:center;gap:4px;font-size:0.72rem;color:var(--cf-gray-text);">
+          <select id="selRotulosPorHoja" style="padding:2px 4px;border:1px solid var(--cf-gray-mid);border-radius:4px;">
+            <option value="1">1</option><option value="2">2</option><option value="3" selected>3</option>
+          </select>
+          por hoja
+        </label>
+      </div>` : '';
     const lote = doc.docId && nums.length > 1 ? `
       <div style="flex-basis:100%;display:flex;gap:8px;align-items:center;flex-wrap:wrap;
                   padding:8px 10px;margin-bottom:4px;border:1px solid var(--cf-gray-mid);
@@ -2428,11 +2461,15 @@
         <button class="btn btn-ghost btn-sm" id="btnTodosManifiestos" style="font-size:0.74rem;">
           Todos los manifiestos</button>
       </div>` : '';
-    cont.innerHTML = lote + nums.map(n =>
+    cont.innerHTML = avisoHuecos + barraRotulos + lote + nums.map(n =>
       `<div style="border:1px solid var(--cf-gray-mid);border-radius:8px;padding:8px 12px;font-size:0.8rem;">
-        <strong>Caja ${n} de ${nums.length}</strong>
+        <strong>Caja ${n}</strong>
+        ${doc.docId ? (conRotulo(n)
+          ? '<span style="font-size:0.68rem;color:#15803D;margin-left:4px;">✓ rótulo</span>'
+          : '<span style="font-size:0.68rem;color:#B45309;margin-left:4px;">sin rótulo</span>') : ''}
         <div style="color:var(--cf-gray-text);">${porCaja[n].n} ítem(s) · ${fmtNum(porCaja[n].peso)} kg</div>
         ${doc.docId ? `<div style="display:flex;gap:4px;margin-top:6px;align-items:center;flex-wrap:wrap;">
+          <button class="btn btn-ghost btn-sm btn-caja-pdf" data-caja="${n}" data-tipo="rotulo" style="font-size:0.7rem;padding:3px 8px;">Rótulo</button>
           <button class="btn btn-ghost btn-sm btn-caja-pdf" data-caja="${n}" data-tipo="etiqueta" style="font-size:0.7rem;padding:3px 8px;">Etiqueta</button>
           <button class="btn btn-ghost btn-sm btn-caja-pdf" data-caja="${n}" data-tipo="manifiesto" style="font-size:0.7rem;padding:3px 8px;">Manifiesto</button>
           <label style="display:flex;align-items:center;gap:4px;font-size:0.68rem;color:var(--cf-gray-text);margin-left:2px;"
@@ -2464,6 +2501,19 @@
     };
     const btnMan = $('btnTodosManifiestos');
     if (btnMan) btnMan.onclick = () => imprimir('manifiestos');
+    const porHojaRot = () => parseInt(($('selRotulosPorHoja') || {}).value) || 3;
+    const btnRotF = $('btnRotulosFaltan');
+    if (btnRotF) btnRotF.onclick = () => imprimir('rotulos', null, 1, porHojaRot(), true);
+    const btnRotT = $('btnRotulosTodos');
+    if (btnRotT) btnRotT.onclick = () => imprimir('rotulos', null, 1, porHojaRot(), false);
+  }
+
+  /** Las cajas con rótulo, como las devolvió el servidor ("1 2 5"). */
+  function tomarRotuladas(res) {
+    if (res && res.cajasRotuladas !== undefined) {
+      doc.cajasRotuladas = res.cajasRotuladas;
+      renderCajasResumen();
+    }
   }
 
   // El PDF de la remisión imprime el detalle en el mismo orden en que quedó
@@ -2718,6 +2768,7 @@
       // guardado no la mande de vuelta sin ella.
       if (res.observaciones !== undefined) doc.observaciones = res.observaciones;
       if (res.huella) doc._huella = res.huella;
+      if (res.cajasRotuladas !== undefined) doc.cajasRotuladas = res.cajasRotuladas;
       // Y los números de ítem que el backend acaba de asignar, por la misma
       // razón que la cabecera de arriba: sin esto `doc._detalle` se queda sin
       // saber cómo se llaman las líneas que se acaban de guardar, y el botón
@@ -2814,10 +2865,17 @@
 
   $('btnImprimir').addEventListener('click', () => imprimir('remision'));
 
-  async function imprimir(tipo, caja, paquetes, porHoja) {
+  async function imprimir(tipo, caja, paquetes, porHoja, soloFaltantes) {
+    // El rótulo sale de las cajas GUARDADAS y las deja anotadas: con cambios
+    // sin guardar, saldría (y quedaría anotado) un número que no es.
+    if ((tipo === 'rotulo' || tipo === 'rotulos') && dirty) {
+      toast('Guarda las cajas antes de imprimir los rótulos.', 'error', 5000);
+      return;
+    }
     toast('Generando documento…', 'info', 2500);
     try {
-      const res = await apiRemPdf(token, doc.docId, tipo, caja, paquetes, porHoja);
+      const res = await apiRemPdf(token, doc.docId, tipo, caja, paquetes, porHoja, soloFaltantes);
+      tomarRotuladas(res);
       if (!res.base64) { toast('El servidor no devolvió el documento.', 'error'); return; }
       const bin = atob(res.base64);
       const bytes = new Uint8Array(bin.length);

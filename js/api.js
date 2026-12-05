@@ -723,10 +723,13 @@ async function apiRemAnular(token, docId, motivo) {
 //   caja (si su contenido no cupo en uno solo); imprime una etiqueta por bulto.
 // porHoja: 1, 2 o 3 etiquetas por hoja. Solo aplica a etiquetas — el manifiesto
 //   va dentro de la caja que describe, así que siempre lleva hoja propia.
-async function apiRemPdf(token, docId, tipo, caja, paquetes, porHoja) {
+// 'rotulo' / 'rotulos': el rótulo que se pega antes de conciliar (sin RM);
+//   soloFaltantes = solo las cajas que todavía no tienen rótulo.
+async function apiRemPdf(token, docId, tipo, caja, paquetes, porHoja, soloFaltantes) {
   return apiCall('remision_pdf', {
     token, docId, tipo: tipo || 'remision', caja,
     paquetes: paquetes || 1, porHoja: porHoja || 1,
+    soloFaltantes: !!soloFaltantes,
   });
 }
 

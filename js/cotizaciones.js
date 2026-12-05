@@ -286,6 +286,9 @@
       // El C140 guardado sigue a la cantidad solo cuando no hay duda; si no, el
       // backend dice por qué y hay que revisarlo en Programación.
       if (r && r.avisoC140) toast(r.avisoC140 + ' Revísalo en Programación.', 'error');
+      // Lo que pasó con el C90 de un proyecto ya arrancado: se partió, se
+      // agregó un envío al final de la cola, o hay casas sin envío (4-dic).
+      if (r && r.aviso) toast(r.aviso, 'info', 9000);
       cargar(); // refresca stats (ML/valor ×N) y la línea de la card
     }).catch(function (e) {
       inp.value = cot.cantidad || 1; // revertir
