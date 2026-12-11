@@ -206,14 +206,17 @@
     // `remisiones.html`, así que cubría los DOS viajes sin distinguirlos: se
     // veía una sola espera larga donde había dos, una de ellas innecesaria.
     maestrosEnVuelo = cargarMaestros();
-    cargarLista();
     // `?doc=<docId>` abre ese documento directo. Lo usa la hoja de vida del
     // proyecto, que lista sus remisiones: sin esto, cada enlace dejaba a la
     // persona en la lista del mes buscando el consecutivo a mano. Los permisos
     // no cambian — `remDetalle` decide qué se puede ver y editar, igual que
     // al abrirlo desde la lista.
+    // Desde el 11-dic también lo usa Ctrl+clic en la lista: cada pestaña abre
+    // UNA remisión, así que la lista no se carga hasta que se vuelve a ella
+    // ("← Volver" la carga siempre). Una lectura menos por pestaña.
     const docQS = new URLSearchParams(location.search).get('doc');
     if (docQS) abrirRemision(docQS);
+    else cargarLista();
     // El error del catálogo se reporta una vez, acá; `catalogoListo()` no lo
     // vuelve a mostrar como error de red, solo dice qué hacer.
     maestrosEnVuelo.catch((e) => manejarError(e, 'maestros'));
@@ -438,12 +441,23 @@
         <td>${esc(r.proyecto || '—')}${r.cb ? `<div style="font-size:0.72rem;color:var(--cf-gray-text);">CB ${esc(r.cb)}</div>` : ''}</td>
         <td class="rem-num">${fmtNum(r.pesoTotalKg)}</td>
         <td class="rem-num">${r.nCajas || '—'}</td>
-        <td style="text-align:right;"><button class="btn btn-ghost btn-sm btn-abrir">Abrir</button></td>
+        <td style="text-align:right;"><a class="btn btn-ghost btn-sm btn-abrir" href="${esc(enlaceRemision(r.docId))}">Abrir</a></td>
       </tr>`;
     }).join('');
+    // "Abrir" es un ENLACE (11-dic): Ctrl+clic, clic con la rueda o "abrir en
+    // pestaña nueva" abren la remisión en otra pestaña (la página ya sabe abrir
+    // `?doc=`). El clic normal sigue abriéndola aquí mismo, sin recargar.
     $('bodyLista').querySelectorAll('.btn-abrir').forEach(b => {
-      b.onclick = () => abrirRemision(b.closest('tr').dataset.doc);
+      b.onclick = (e) => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+        e.preventDefault();
+        abrirRemision(b.closest('tr').dataset.doc);
+      };
     });
+  }
+
+  function enlaceRemision(docId) {
+    return location.pathname + '?doc=' + encodeURIComponent(docId);
   }
 
   // ============================================================
@@ -470,6 +484,8 @@
   $('btnVolver').addEventListener('click', async () => {
     if (!await confirmarDescartar()) return;
     dirty = false;
+    // La dirección vuelve a ser la de la lista: recargar no reabre la remisión.
+    try { history.replaceState(null, '', location.pathname); } catch (x) { /* sin history */ }
     mostrarVista('lista'); cargarLista();
   });
   // Igual que `abrirRemision`: el borrador nuevo se prellena con los productos
@@ -517,8 +533,30 @@
       dirty = false;
       pintarEditor();
       mostrarVista('editor');
+      // La dirección dice qué remisión está abierta: recargar la página o
+      // copiar el enlace lleva a esta misma. replaceState: no llena el "Atrás".
+      try { history.replaceState(null, '', enlaceRemision(doc.docId)); } catch (x) { /* sin history */ }
     } catch (e) { manejarError(e, 'detalle'); }
   }
+
+  // ── La remisión de al lado (11-dic) ─────────────────────────────────────
+  // Por NÚMERO, no por la lista filtrada: de la RM-0344 a la RM-0345 aunque
+  // sea de otro mes. Los números que no existen se saltan (lo hace el backend).
+  async function irVecina(dir) {
+    if (!doc || !doc.consecutivo) return;
+    if (!await confirmarDescartar()) return;
+    const btn = $(dir > 0 ? 'btnSiguiente' : 'btnAnterior');
+    btn.disabled = true;
+    try {
+      const res = await apiRemVecina(token, doc.consecutivo, dir);
+      if (res.fin) { toast(dir > 0 ? 'Esta es la última remisión.' : 'Esta es la primera remisión.', 'info'); return; }
+      dirty = false;
+      await abrirRemision(res.docId);
+    } catch (e) { manejarError(e, 'vecina'); }
+    finally { btn.disabled = false; }
+  }
+  onClick('btnAnterior', () => irVecina(-1));
+  onClick('btnSiguiente', () => irVecina(1));
 
   // ── Copiar una remisión ─────────────────────────────────────────────────
   //
@@ -803,6 +841,9 @@
     $('btnRechazar').classList.toggle('oculto', !(M.esAdmin && est === 'POR_CONCILIAR'));
     $('btnAnular').classList.toggle('oculto', !(M.esAdmin && !nuevo && est !== 'ANULADA'));
     $('btnImprimir').classList.toggle('oculto', nuevo);
+    // ‹ › solo con número: un borrador no tiene "la de al lado".
+    $('btnAnterior').classList.toggle('oculto', !doc.consecutivo);
+    $('btnSiguiente').classList.toggle('oculto', !doc.consecutivo);
     // Copiar se ofrece sobre cualquier remisión YA guardada, sin importar su
     // estado: la más común de copiar es una FACTURADA —esa casa ya salió, va
     // la siguiente— y una ANULADA se anuló por algo que no tiene que ver con
@@ -2877,15 +2918,30 @@
       const res = await apiRemPdf(token, doc.docId, tipo, caja, paquetes, porHoja, soloFaltantes);
       tomarRotuladas(res);
       if (!res.base64) { toast('El servidor no devolvió el documento.', 'error'); return; }
-      const bin = atob(res.base64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = res.nombre || ((doc.consecutivo || 'remision') + '.pdf');
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      descargarBase64(res.base64, res.nombre || ((doc.consecutivo || 'remision') + '.pdf'));
     } catch (e) { manejarError(e, 'pdf'); }
   }
+
+  // ============================================================
+  // VARIAS REMISIONES EN UN ZIP (11-dic)
+  // ============================================================
+  // Para completar la carpeta donde se archivan las remisiones cuando se
+  // quedaron algunas sin guardar: "344-345, 349". Cada PDF es el mismo del
+  // botón Imprimir, con el mismo nombre (RM-0344 - CLIENTE.pdf).
+  onClick('btnLote', async () => {
+    const texto = $('loteNumeros').value.trim();
+    if (!texto) { toast('Escribe qué remisiones: 344, o 344-349, o 344, 345, 349.', 'info', 5000); $('loteNumeros').focus(); return; }
+    const btn = $('btnLote');
+    btn.disabled = true; btn.textContent = 'Generando ZIP…';
+    toast('Generando el ZIP: cada remisión tarda unos segundos.', 'info', 6000);
+    try {
+      const res = await apiRemPdfLote(token, texto);
+      descargarBase64(res.base64, res.nombre, 'application/zip');
+      const faltan = (res.faltan || []).length
+        ? ' No existen: ' + res.faltan.join(', ') + '.' : '';
+      toast('ZIP con ' + res.incluidas + ' remisión(es).' + faltan, faltan ? 'info' : 'success', faltan ? 9000 : 4000);
+    } catch (e) { manejarError(e, 'lote'); }
+    finally { btn.disabled = false; btn.textContent = 'Descargar varias (ZIP)'; }
+  });
+  $('loteNumeros').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('btnLote').click(); } });
 })();

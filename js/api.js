@@ -725,6 +725,15 @@ async function apiRemAnular(token, docId, motivo) {
 //   va dentro de la caja que describe, así que siempre lleva hoja propia.
 // 'rotulo' / 'rotulos': el rótulo que se pega antes de conciliar (sin RM);
 //   soloFaltantes = solo las cajas que todavía no tienen rótulo.
+// Varias remisiones en un ZIP (11-dic): numeros = "344-345, 349".
+async function apiRemPdfLote(token, numeros) {
+  return apiCall('remision_pdf_lote', { token, numeros });
+}
+// La remisión de al lado por número (dir +1 / -1): { docId } o { fin: true }.
+async function apiRemVecina(token, consecutivo, dir) {
+  return apiCall('remision_vecina', { token, consecutivo, dir });
+}
+
 async function apiRemPdf(token, docId, tipo, caja, paquetes, porHoja, soloFaltantes) {
   return apiCall('remision_pdf', {
     token, docId, tipo: tipo || 'remision', caja,

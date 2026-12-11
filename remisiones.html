@@ -215,6 +215,13 @@
         <button id="btnNueva" class="btn btn-primary btn-sm">+ Nueva remisión</button>
       </div>
 
+      <!-- Varias remisiones en un ZIP (11-dic): para completar la carpeta donde se archivan. -->
+      <div class="barra-f" style="margin-bottom:6px;">
+        <input type="text" id="loteNumeros" placeholder="344-345, 349" aria-label="Qué remisiones descargar"
+               title="Números sueltos o rangos: 344, 344-349, o 344, 345, 349. Máximo 30." style="max-width:200px;">
+        <button id="btnLote" class="btn btn-ghost btn-sm" title="Un ZIP con el PDF de cada remisión, como el del botón Imprimir">Descargar varias (ZIP)</button>
+      </div>
+
       <!-- Lo pendiente y el cobro, como los cortes de Facturación. Un clic filtra. -->
       <div class="rem-cortes" id="remCortes"></div>
 
@@ -252,6 +259,9 @@
         <h2 id="edTitulo">Nueva remisión</h2>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button id="btnVolver" class="btn btn-ghost btn-sm">← Volver</button>
+          <!-- La remisión de al lado por número (11-dic): de la 344 a la 345. -->
+          <button id="btnAnterior" class="btn btn-ghost btn-sm oculto" title="La remisión anterior (por número)">‹ Anterior</button>
+          <button id="btnSiguiente" class="btn btn-ghost btn-sm oculto" title="La remisión siguiente (por número)">Siguiente ›</button>
           <button id="btnGuardar" class="btn btn-primary btn-sm">Guardar borrador</button>
           <button id="btnEnviar" class="btn btn-primary btn-sm oculto"
                   style="background:#A16207;border-color:#A16207;">Enviar a conciliar</button>

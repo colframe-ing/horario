@@ -79,3 +79,19 @@ function manejarError(err, contexto) {
   toast(msg, 'error');
   return false;
 }
+
+/**
+ * Baja un archivo que llegó del backend en base64 (los PDF de Apps Script, el
+ * ZIP de remisiones). Una sola vez aquí (11-dic): había dos copias, y la de
+ * admin soltaba la URL en el mismo instante del clic, que en algunos
+ * navegadores corta la descarga; esta la suelta a los 4 s.
+ */
+function descargarBase64(base64, nombre, tipo) {
+  var bin = atob(base64);
+  var bytes = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  var url = URL.createObjectURL(new Blob([bytes], { type: tipo || 'application/pdf' }));
+  var a = document.createElement('a');
+  a.href = url; a.download = nombre; a.click();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+}

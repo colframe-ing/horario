@@ -1447,7 +1447,7 @@
     btnLoading.classList.remove('hidden');
     try {
       const res = await apiAdminReportePdf(token, operarioParaReporte.cedula, mes);
-      descargarPdfBase64(res.pdf, res.filename);
+      descargarBase64(res.pdf, res.filename);
       cerrarModalReporte();
       toast('Reporte descargado: ' + res.filename, 'success');
     } catch (e) { manejarError(e, 'reportePdf'); }
@@ -1457,17 +1457,6 @@
       btnLoading.classList.add('hidden');
     }
   });
-
-  function descargarPdfBase64(base64, nombre) {
-    const bin   = atob(base64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const blob = new Blob([bytes], { type: 'application/pdf' });
-    const url  = URL.createObjectURL(blob);
-    const a    = document.createElement('a');
-    a.href = url; a.download = nombre; a.click();
-    URL.revokeObjectURL(url);
-  }
 
   document.getElementById('btnNuevoOperario').addEventListener('click', () => abrirModal(null));
   document.getElementById('modalClose').addEventListener('click', cerrarModal);
