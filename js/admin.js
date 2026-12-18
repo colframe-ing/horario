@@ -107,6 +107,7 @@
       if (btn.dataset.tab === 'programacion' && !progCargada) cargarProgramacion();
       if (btn.dataset.tab === 'operarios' && puede(session, 'asis', 'V')) cargarSesionesAbiertas();
       if (btn.dataset.tab === 'tardanzas' && !tardanzasCargado) cargarTardanzas();
+      if (btn.dataset.tab === 'permisos' && !permisosCargado) cargarPermisos();
     });
   });
 
@@ -115,7 +116,7 @@
   // `sin-<módulo>-e` en el body esconde los botones de cambiar (CSS de
   // admin.html). Solo comodidad: el servidor rechaza igual.
   const TAB_MODULO = { registros: 'asis', asistencia: 'asis', tardanzas: 'asis', 'horas-extra': 'asis',
-                       programacion: 'turnos', operarios: 'usuarios', auditoria: 'usuarios' };
+                       programacion: 'turnos', operarios: 'usuarios', permisos: 'usuarios', auditoria: 'usuarios' };
   document.querySelectorAll('.tab-btn').forEach(b => {
     if (!puede(session, TAB_MODULO[b.dataset.tab], 'V')) b.remove();
   });
@@ -1740,6 +1741,118 @@
   }
 
   // ============================================================
+  // TAB: PERMISOS (PLAN_PERMISOS §5)
+  // ============================================================
+  // Una fila por persona y un desplegable por módulo. Se guarda persona por
+  // persona; "Plantilla" borra su fila y vuelve a regir su rol. Los datos se
+  // quedan en memoria y la tabla solo lleva índices (como operariosRender).
+  let permisosCargado = false;
+  let permDatos = null;        // respuesta de admin_permisos_list
+  let permEdit = [];           // por persona: lo que se está editando
+  const PERM_TXT = { E: 'Editar', V: 'Ver', '': '—' };
+  const PAGOS_TXT = { '': '—', REGISTRA: 'Registra', TESORERIA: 'Tesorería' };
+
+  document.getElementById('btnRecargarPermisos').addEventListener('click', cargarPermisos);
+  document.getElementById('permBuscar').addEventListener('input', pintarPermisos);
+  document.getElementById('permInactivos').addEventListener('change', pintarPermisos);
+
+  async function cargarPermisos() {
+    const body = document.getElementById('bodyPermisos');
+    body.innerHTML = '<tr><td style="text-align:center;padding:32px;">Cargando...</td></tr>';
+    try {
+      const r = await apiAdminPermisosList(token);
+      if (r.error) throw new Error(r.error);
+      permDatos = r;
+      permEdit = r.personas.map(p => Object.assign({}, p.perm));
+      permisosCargado = true;
+      pintarPermisos();
+    } catch (e) {
+      body.innerHTML = '<tr><td style="padding:24px;color:#B91C1C;">' + esc(e.message || 'No se pudo cargar') + '</td></tr>';
+      manejarError(e, 'cargarPermisos');
+    }
+  }
+
+  function permCambiada(i) {
+    const a = permDatos.personas[i].perm, b = permEdit[i];
+    return permDatos.modulos.some(m => (a[m.id] || '') !== (b[m.id] || '')) || (a.pagos || '') !== (b.pagos || '');
+  }
+
+  function pintarPermisos() {
+    if (!permDatos) return;
+    const edita = !!permDatos.puedeEditar;
+    const q = document.getElementById('permBuscar').value.trim().toLowerCase();
+    const inactivos = document.getElementById('permInactivos').checked;
+    document.getElementById('headPermisos').innerHTML = '<tr><th>Persona</th>' +
+      permDatos.modulos.map(m => '<th class="perm-mod" title="' + esc(m.nombre) + '">' + esc(m.nombre) + '</th>').join('') +
+      '<th class="perm-mod">Pagos</th>' + (edita ? '<th></th>' : '') + '</tr>';
+    const sel = (i, k, v, opciones) => '<select data-i="' + i + '" data-k="' + k + '" class="v-' + (v || '') + '"' + (edita ? '' : ' disabled') + '>' +
+      Object.keys(opciones).map(o => '<option value="' + o + '"' + (o === (v || '') ? ' selected' : '') + '>' + opciones[o] + '</option>').join('') + '</select>';
+    const filas = [];
+    permDatos.personas.forEach((p, i) => {
+      if (!p.activo && !inactivos) return;
+      if (q && (p.nombre + ' ' + p.cargo).toLowerCase().indexOf(q) === -1) return;
+      const cambio = permCambiada(i);
+      const e = permEdit[i];
+      filas.push('<tr class="' + (cambio ? 'perm-cambiada ' : '') + (p.activo ? '' : 'perm-inactivo') + '">' +
+        '<td class="perm-persona"><div style="font-weight:700;font-size:0.84rem;">' + esc(p.nombre) + '</div>' +
+        '<div style="font-size:0.72rem;color:var(--cf-gray-text);">' + esc(p.cargo || '') + ' · ' + esc(p.rol) + (p.activo ? '' : ' · inactivo') + '</div>' +
+        '<span class="perm-origen ' + p.origen + '">' + (p.origen === 'hoja' ? 'Propio' : 'Plantilla') + '</span></td>' +
+        permDatos.modulos.map(m => '<td>' + sel(i, m.id, e[m.id], PERM_TXT) + '</td>').join('') +
+        '<td>' + sel(i, 'pagos', e.pagos, PAGOS_TXT) + '</td>' +
+        (edita ? '<td style="white-space:nowrap;">' +
+          '<button class="btn btn-primary btn-sm" data-perm-guardar="' + i + '"' + (cambio ? '' : ' disabled') + '>Guardar</button> ' +
+          (cambio ? '<button class="btn btn-ghost btn-sm" data-perm-deshacer="' + i + '">Deshacer</button> ' : '') +
+          (p.origen === 'hoja' && !cambio ? '<button class="btn btn-ghost btn-sm" data-perm-plantilla="' + i + '" title="Borra lo propio y vuelve a regir su rol">Volver a plantilla</button>' : '') +
+          '</td>' : '') + '</tr>');
+    });
+    const cols = permDatos.modulos.length + 2 + (edita ? 1 : 0);
+    document.getElementById('bodyPermisos').innerHTML = filas.join('') ||
+      '<tr><td colspan="' + cols + '" style="text-align:center;padding:24px;color:var(--cf-gray-text);">Nadie coincide.</td></tr>';
+  }
+
+  document.getElementById('bodyPermisos').addEventListener('change', (ev) => {
+    const s = ev.target.closest('select[data-i]');
+    if (!s) return;
+    permEdit[parseInt(s.dataset.i, 10)][s.dataset.k] = s.value;
+    pintarPermisos();
+  });
+
+  document.getElementById('bodyPermisos').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.permDeshacer !== undefined) {
+      const i = parseInt(b.dataset.permDeshacer, 10);
+      permEdit[i] = Object.assign({}, permDatos.personas[i].perm);
+      return pintarPermisos();
+    }
+    const guardar = b.dataset.permGuardar !== undefined, plantilla = b.dataset.permPlantilla !== undefined;
+    if (!guardar && !plantilla) return;
+    const i = parseInt(guardar ? b.dataset.permGuardar : b.dataset.permPlantilla, 10);
+    const p = permDatos.personas[i];
+    if (guardar && permEdit[i].usuarios === 'E' && p.perm.usuarios !== 'E') {
+      const ok = await confirmar({ titulo: 'Usuarios = Editar', peligro: true, btnOk: 'Sí, dárselo',
+        mensaje: 'Con Usuarios = Editar, ' + p.nombre + ' puede crear usuarios y darse cualquier permiso: equivale a tener todo. ¿Seguro?' });
+      if (!ok) return;
+    }
+    if (plantilla) {
+      const ok = await confirmar({ titulo: 'Volver a la plantilla', btnOk: 'Volver a la plantilla',
+        mensaje: 'Se borran los permisos propios de ' + p.nombre + ' y vuelve a tener los de su rol (' + p.rol + ').' });
+      if (!ok) return;
+    }
+    b.disabled = true;
+    try {
+      const r = await apiAdminPermisosSet(token, plantilla ? { cedula: p.cedula, plantilla: true } : { cedula: p.cedula, perm: permEdit[i] });
+      if (r.error) throw new Error(r.error);
+      permDatos.personas[i] = Object.assign({}, p, r.persona);
+      permEdit[i] = Object.assign({}, r.persona.perm);
+      toast('Permisos de ' + p.nombre + ' guardados. Rige en su siguiente acción.', 'success');
+    } catch (e) {
+      manejarError(e, 'guardarPermisos');
+    }
+    pintarPermisos();
+  });
+
+  // ============================================================
   // TAB: AUDITORÍA
   // ============================================================
 
@@ -1758,6 +1871,7 @@
     OPERARIO_CREADO:            { txt: 'Operario creado',            color: '#16A34A', g: 'Operarios y asistencia' },
     OPERARIO_ACTUALIZADO:       { txt: 'Operario actualizado',       color: '#2563EB', g: 'Operarios y asistencia' },
     OPERARIO_ROL_CAMBIADO:      { txt: 'Rol cambiado',               color: '#7C3AED', g: 'Operarios y asistencia' },
+    PERMISOS_CAMBIADOS:         { txt: 'Permisos cambiados',         color: '#5B21B6', g: 'Operarios y asistencia' },
     CLAVE_CAMBIADA:             { txt: 'Clave cambiada',             color: '#0F766E', g: 'Operarios y asistencia' },
     CLAVE_BLOQUEADA_AL_CAMBIAR: { txt: 'Bloqueo al cambiar la clave', color: '#DC2626', g: 'Operarios y asistencia' },
     CLAVE_TEMPORAL:             { txt: 'Clave temporal generada',    color: '#B45309', g: 'Operarios y asistencia' },

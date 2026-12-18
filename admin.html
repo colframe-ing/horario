@@ -17,6 +17,20 @@
     .sin-asis-e .btn-edit-sesion,
     .sin-turnos-e #btnPoblarSemana, .sin-turnos-e #btnLimpiarSemana,
     .sin-usuarios-e #btnNuevoOperario, .sin-usuarios-e [data-acc="editar"], .sin-usuarios-e [data-acc="desbloquear"] { display: none !important; }
+    /* Pestaña Permisos: una fila por persona, un desplegable por módulo. */
+    #tablaPermisos th.perm-mod { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; font-size: 0.72rem; padding: 6px 4px; }
+    #tablaPermisos td { padding: 4px; vertical-align: middle; }
+    #tablaPermisos td.perm-persona { min-width: 190px; position: sticky; left: 0; background: #fff; z-index: 1; }
+    #tablaPermisos select { font-size: 0.76rem; padding: 2px; border-radius: 6px; border: 1px solid #CBD5E1; min-width: 70px; }
+    #tablaPermisos button:disabled { opacity: 0.35; }
+    #tablaPermisos select.v-E { background: #DCFCE7; color: #166534; font-weight: 700; }
+    #tablaPermisos select.v-V { background: #DBEAFE; color: #1E40AF; }
+    #tablaPermisos select.v-   { background: #F8FAFC; color: #94A3B8; }
+    #tablaPermisos tr.perm-cambiada td { background: #FEF9C3; }
+    #tablaPermisos tr.perm-inactivo { opacity: 0.55; }
+    .perm-origen { font-size: 0.68rem; border-radius: 999px; padding: 1px 7px; font-weight: 700; }
+    .perm-origen.hoja { background: #EDE9FE; color: #5B21B6; }
+    .perm-origen.plantilla { background: #F1F5F9; color: #475569; }
   </style>
 </head>
 <body>
@@ -58,6 +72,7 @@
     <button class="tab-btn" data-tab="tardanzas">Tardanzas</button>
     <button class="tab-btn" data-tab="horas-extra">Horas Extra</button>
     <button class="tab-btn" data-tab="operarios">Operarios</button>
+    <button class="tab-btn" data-tab="permisos">Permisos</button>
     <button class="tab-btn" data-tab="auditoria">Auditoría</button>
   </div>
 
@@ -509,6 +524,35 @@
             </thead>
             <tbody id="bodyOperarios">
               <tr><td colspan="6" style="text-align:center;color:var(--cf-gray-text);padding:32px;"><span class="spinner" style="border-color:rgba(0,0,0,0.1);border-top-color:var(--cf-blue);"></span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── TAB: PERMISOS (PLAN_PERMISOS) ── -->
+    <div id="tab-permisos" class="tab-panel admin-panel">
+      <div class="alert" style="margin-bottom:12px;background:#F1F5F9;color:#334155;font-size:0.82rem;">
+        Cada persona tiene, por módulo: <b>Editar</b>, <b>Ver</b> o <b>—</b> (nada). "Plantilla" = lo que da su rol;
+        "Propio" = se le cambió a mano. El cambio rige en su siguiente acción; el menú se le actualiza al volver a entrar.
+        <b>Usuarios = Editar equivale a todo</b>: quien lo tiene puede darse cualquier permiso.
+      </div>
+      <div class="filter-bar">
+        <div class="filter-group">
+          <label>Buscar</label>
+          <input type="search" id="permBuscar" placeholder="Nombre o cargo">
+        </div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:0.82rem;">
+          <input type="checkbox" id="permInactivos"> Mostrar inactivos
+        </label>
+        <button id="btnRecargarPermisos" class="btn btn-ghost btn-sm">↻ Recargar</button>
+      </div>
+      <div class="table-card">
+        <div class="table-wrap">
+          <table id="tablaPermisos">
+            <thead id="headPermisos"></thead>
+            <tbody id="bodyPermisos">
+              <tr><td style="text-align:center;color:var(--cf-gray-text);padding:32px;">Cargando...</td></tr>
             </tbody>
           </table>
         </div>

@@ -426,6 +426,13 @@ async function apiAdminOperarioAdd(token, operario) {
 async function apiAdminOperarioUpdate(token, operario) {
   return apiCall('admin_operario_update', { token, operario });
 }
+async function apiAdminPermisosList(token) {
+  return apiCall('admin_permisos_list', { token });
+}
+/** `cambio`: { cedula, perm } para guardar, o { cedula, plantilla: true } para volver a su rol. */
+async function apiAdminPermisosSet(token, cambio) {
+  return apiCall('admin_permisos_set', Object.assign({ token }, cambio));
+}
 async function apiAdminHorariosList(token) {
   return apiCall('admin_horarios_list', { token });
 }
