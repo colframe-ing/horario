@@ -28,8 +28,9 @@
   // Guard: solo admins. La verificación real está en el backend;
   // esta es solo UX para no mostrar la UI a operarios normales.
   const session = getSession();
-  // Es RRHH: solo Dirección. Un administrativo que llegue aquí va a su inicio.
-  if (!session || !session.token || !esDireccion(session)) {
+  // Asistencia, turnos y usuarios (PLAN_PERMISOS): quien no tenga ninguno de
+  // los tres va a su inicio.
+  if (!session || !session.token || !puedeAbrir(session, 'admin.html')) {
     window.location.replace(session && session.token ? paginaInicio(session) : 'index.html');
     return;
   }
@@ -104,10 +105,27 @@
       document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
       // Carga lazy de programación y sesiones abiertas
       if (btn.dataset.tab === 'programacion' && !progCargada) cargarProgramacion();
-      if (btn.dataset.tab === 'operarios') cargarSesionesAbiertas();
+      if (btn.dataset.tab === 'operarios' && puede(session, 'asis', 'V')) cargarSesionesAbiertas();
       if (btn.dataset.tab === 'tardanzas' && !tardanzasCargado) cargarTardanzas();
     });
   });
+
+  // ── Permisos por módulo (PLAN_PERMISOS fase 2) ──
+  // Cada pestaña es de un módulo: sin Ver, no está. Sin Editar, la clase
+  // `sin-<módulo>-e` en el body esconde los botones de cambiar (CSS de
+  // admin.html). Solo comodidad: el servidor rechaza igual.
+  const TAB_MODULO = { registros: 'asis', asistencia: 'asis', tardanzas: 'asis', 'horas-extra': 'asis',
+                       programacion: 'turnos', operarios: 'usuarios', auditoria: 'usuarios' };
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    if (!puede(session, TAB_MODULO[b.dataset.tab], 'V')) b.remove();
+  });
+  ['asis', 'turnos', 'usuarios'].forEach(m => {
+    if (!puede(session, m, 'E')) document.body.classList.add('sin-' + m + '-e');
+  });
+  if (!document.querySelector('.tab-btn.active')) {
+    const primera = document.querySelector('.tab-btn');
+    if (primera) primera.click();
+  }
 
   // ============================================================
   // TAB: REGISTROS
@@ -719,6 +737,8 @@
   }
 
   function editarTurno(op, fecha, horaInicio, horaFin, novExistente) {
+    // El modal guarda el turno Y la novedad del día: pide Turnos y Asistencia = Editar.
+    if (!puede(session, 'turnos', 'E') || !puede(session, 'asis', 'E')) return;
     turnoEditando = { ...op, fecha };
     const d = new Date(fecha + 'T00:00:00');
     const fechaLabel = DIAS_CORTO[(d.getDay() + 6) % 7] + ' ' +
@@ -931,6 +951,7 @@
   let   sesionEditando     = null; // fila original que se está editando
 
   function abrirEditSesion(idx) {
+    if (!puede(session, 'asis', 'E')) return;   // corregir la hora es Asistencia = Editar
     const r = asistenciaData[idx];
     if (!r) return;
     sesionEditando = r;

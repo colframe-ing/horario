@@ -6,18 +6,28 @@
 
   var session = getSession();
   if (!session || !session.token) { location.href = 'index.html'; return; }
-  if (!puedeOperar(session)) { location.href = 'produccion.html'; return; }
+  if (!puedeAbrir(session, 'programacion.html')) { location.href = 'produccion.html'; return; }
   var token = session.token;
   // El administrativo VE la cola, el Gantt y el calendario, y no los cambia
   // (decisión del usuario, 25-sep). El backend ya lo niega; esto es para no
   // ofrecerle controles que le van a responder "No autorizado". Lo que se
   // esconde está en el CSS de `.solo-lectura` (programacion.html).
-  var SOLO_LECTURA = !esDireccion(session);
-  if (SOLO_LECTURA) {
-    document.body.classList.add('solo-lectura');
+  // Dos permisos en esta pantalla (PLAN_PERMISOS fase 2): mover, iniciar,
+  // pausar, finalizar, máquinas y calendario son Producción = Editar
+  // (SOLO_LECTURA); partir en envíos y los ajustes de cada unidad, Programación
+  // = Editar (SIN_PROG). Cada uno esconde sus botones (CSS de programacion.html).
+  var SOLO_LECTURA = !puede(session, 'prod', 'E');
+  var SIN_PROG = !puede(session, 'prog', 'E');
+  if (SIN_PROG) document.body.classList.add('sin-prog');
+  if (SOLO_LECTURA || SIN_PROG) {
+    if (SOLO_LECTURA) document.body.classList.add('solo-lectura');
     var avisoSL = document.createElement('div');
     avisoSL.className = 'aviso-solo-lectura';
-    avisoSL.textContent = 'Vista de solo lectura: puedes ver la cola, el Gantt y el calendario. Mover, iniciar, pausar o finalizar lo hace Dirección.';
+    avisoSL.textContent = SOLO_LECTURA && SIN_PROG
+      ? 'Vista de solo lectura: puedes ver la cola, el Gantt y el calendario. Cambiarlos es de quien tiene Producción o Programación = Editar.'
+      : SOLO_LECTURA
+        ? 'Puedes partir en envíos y cambiar los ajustes de cada unidad. Mover, iniciar, pausar o finalizar es de Producción = Editar.'
+        : 'Partir en envíos y los ajustes de cada unidad son de Programación = Editar.';
     var mainSL = document.querySelector('.admin-main');
     if (mainSL) mainSL.insertBefore(avisoSL, mainSL.firstChild);
   }

@@ -25,7 +25,7 @@
 
   var session = getSession();
   if (!session || !session.token) { location.href = 'index.html'; return; }
-  if (!puedeOperar(session)) { location.href = 'produccion.html'; return; }
+  if (!puedeAbrir(session, 'proyecto.html')) { location.href = 'produccion.html'; return; }
   var token = session.token;
 
   var MESES_COR = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
@@ -663,7 +663,7 @@
     // Para los proyectos despachados ANTES de este sistema: el número de su
     // remisión vieja, sin crear un documento (ver `remAntiguaAgregar`).
     // Solo Dirección: registrarla lleva la factura, y eso es cobro (D1).
-    var opFila = { sinCobro: !!d.cobroOculto, antiguas: esDireccion(session) };
+    var opFila = { sinCobro: !!d.cobroOculto, antiguas: puede(session, 'fact', 'E') };
     var botonAnt = opFila.antiguas
       ? '<span><button class="btn-ant" data-acc="ant-nueva">+ Remisión del sistema anterior</button> ' +
         '<button class="btn-ant" data-acc="sinrem-nueva" title="Salió de la planta sin remisión, por error">' +
@@ -846,13 +846,13 @@
               '<a class="fld-btn" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/' +
                 esc(f.carpetaId) + '">Drive</a>' +
               // Vincular y quitar carpetas es de Dirección (25-sep): el administrativo las ve.
-              (esDireccion(session)
+              (puede(session, 'cotiz', 'E')
                 ? '<button class="fld-btn unlink" data-acc="unlink" data-i="' + i + '" data-carpeta="' + esc(f.carpetaId) + '">Quitar</button>'
                 : '') + '</div>';
           }).join('')
         : '<div style="font-size:0.8rem;color:var(--cf-gray-text);">Aún no hay carpetas de producción vinculadas.</div>');
 
-    if (!esDireccion(session)) return html;   // ver, sí; vincular, no
+    if (!puede(session, 'cotiz', 'E')) return html;   // ver, sí; vincular, no (Cotizaciones = Editar)
     // Vincular exige cotización aprobada (`handleCotizVincular`). Antes se
     // ofrecía igual y el backend rechazaba al hacer clic; ahora se dice antes.
     if (!c.aprobada) {

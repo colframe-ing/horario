@@ -76,13 +76,60 @@ function esDireccion(s) { return rolDeSesion(s) === 'DIRECCION'; }
  *  hoja de vida y administrar remisiones. */
 function puedeOperar(s) { var r = rolDeSesion(s); return r === 'DIRECCION' || r === 'ADMINISTRATIVO'; }
 
-/** A dónde entra cada rol. El administrativo no tiene nada que hacer en
- *  `app.html` (marcar turno) ni puede abrir `admin.html` (RRHH). */
+// ── Permisos por persona y módulo (PLAN_PERMISOS fase 2, 18-dic) ──
+//
+// SOLO UX, como los roles: el servidor decide (PERM_ACCESO en Code.gs). Los
+// permisos llegan con el login; una sesión de antes no los trae y se lee con la
+// plantilla de su rol, que es COPIA de PERM_PLANTILLAS (tests/permisos.test.js
+// exige que sean iguales).
+var PERM_MODULOS_JS = ['asis', 'turnos', 'usuarios', 'prod', 'prog', 'cotiz', 'mat', 'rem', 'remadm', 'fact', 'inv', 'invapr', 'acero'];
+var PERM_PLANTILLAS_JS = {
+  DIRECCION: { asis: 'E', turnos: 'E', usuarios: 'E', prod: 'E', prog: 'E', cotiz: 'E', mat: 'E', rem: 'E', remadm: 'E',
+               fact: 'E', inv: 'E', invapr: 'E', acero: 'E' },
+  ADMINISTRATIVO: { prod: 'V', prog: 'V', cotiz: 'V', mat: 'V', rem: 'E', remadm: 'E', inv: 'E', invapr: 'V', acero: 'E' },
+  OPERARIO: { rem: 'E', inv: 'E', acero: 'E' },
+};
+
+/** Los permisos de una sesión: los que trajo el login, o la plantilla de su rol. */
+function permisosDeSesion(s) {
+  if (!s) return {};
+  if (s.permisos && typeof s.permisos === 'object') return s.permisos;
+  return PERM_PLANTILLAS_JS[rolDeSesion(s)] || {};
+}
+
+/** ¿La sesión tiene ese nivel ('V' o 'E') en ese módulo? Editar incluye Ver. */
+function puede(s, modulo, nivel) {
+  var v = permisosDeSesion(s)[modulo] || '';
+  return nivel === 'E' ? v === 'E' : (v === 'E' || v === 'V');
+}
+
+/** Qué pide cada página para abrirla: cualquiera de la lista. Las que no están, todos. */
+var PAGINA_PERMISO = {
+  'admin.html':         [['asis', 'V'], ['turnos', 'V'], ['usuarios', 'V']],
+  'facturacion.html':   [['fact', 'V']],
+  'cotizaciones.html':  [['cotiz', 'V']],
+  'proyecto.html':      [['cotiz', 'V']],
+  'programacion.html':  [['prod', 'V'], ['prog', 'V']],
+  'inventario.html':    [['inv', 'V'], ['acero', 'V'], ['invapr', 'V']],
+  'remisiones.html':    [['rem', 'V'], ['remadm', 'E']],
+};
+
+/** ¿Puede abrir esa página? */
+function puedeAbrir(s, pagina) {
+  var req = PAGINA_PERMISO[String(pagina || '').split(/[?#]/)[0]];
+  if (!req) return !!s;
+  return req.some(function (r) { return puede(s, r[0], r[1]); });
+}
+
+/** A dónde entra cada uno: la primera de las de su rol que pueda abrir. El
+ *  administrativo no tiene nada que hacer en `app.html` (marcar turno). */
 function paginaInicio(s) {
   var r = rolDeSesion(s);
-  if (r === 'DIRECCION') return 'admin.html';
-  if (r === 'ADMINISTRATIVO') return 'programacion.html';
-  return 'app.html';
+  var orden = r === 'DIRECCION' ? ['admin.html', 'programacion.html', 'remisiones.html', 'app.html']
+    : r === 'ADMINISTRATIVO' ? ['programacion.html', 'remisiones.html', 'cotizaciones.html', 'facturacion.html', 'admin.html', 'produccion.html']
+    : ['app.html'];
+  for (var i = 0; i < orden.length; i++) if (puedeAbrir(s, orden[i])) return orden[i];
+  return 'produccion.html';
 }
 
 /**
@@ -98,17 +145,13 @@ function destinoTrasLogin(s) {
   return paginaInicio(s);
 }
 
-/** Las páginas del navegador de módulos que son solo de Dirección. */
-var PAGINAS_SOLO_DIRECCION = ['admin.html', 'facturacion.html'];
-
-/** Quita del navegador de módulos los enlaces que el rol no puede abrir. Se
- *  corre sola al cargar cualquier página: así no hay que tocar los siete
- *  navegadores copiados (ver tests/nav_modulos.test.js). */
+/** Quita del navegador de módulos los enlaces que la sesión no puede abrir
+ *  (PAGINA_PERMISO). Se corre sola al cargar cualquier página: así no hay que
+ *  tocar los siete navegadores copiados (ver tests/nav_modulos.test.js). */
 function ajustarNavPorRol(s) {
-  if (!s || esDireccion(s)) return;
+  if (!s) return;
   document.querySelectorAll('nav a[href]').forEach(function (a) {
-    var destino = String(a.getAttribute('href') || '').split(/[?#]/)[0];
-    if (PAGINAS_SOLO_DIRECCION.indexOf(destino) !== -1) a.remove();
+    if (!puedeAbrir(s, a.getAttribute('href'))) a.remove();
   });
 }
 if (typeof document !== 'undefined' && document.addEventListener) {

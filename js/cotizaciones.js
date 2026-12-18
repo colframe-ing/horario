@@ -7,11 +7,11 @@
   var session = getSession();
   if (!session || !session.token) { location.href = 'index.html'; return; }
   // Módulo solo-admin: las cotizaciones muestran precios y utilidad.
-  if (!puedeOperar(session)) { location.href = 'produccion.html'; return; }
+  if (!puedeAbrir(session, 'cotizaciones.html')) { location.href = 'produccion.html'; return; }
   var token   = session.token;
-  // Aprobar y cambiar las unidades es de Dirección; el administrativo ve el
-  // estado ("✓ Aprobada") sin el botón (decisión del usuario, 25-sep).
-  var esAdmin = esDireccion(session);
+  // Aprobar y cambiar las unidades es Cotizaciones = Editar (PLAN_PERMISOS);
+  // con Ver se ve el estado ("✓ Aprobada") sin el botón.
+  var esAdmin = puede(session, 'cotiz', 'E');
 
   var _cache = [];      // última lista recibida
   var _marcando = {};   // archivo → true mientras se procesa el toggle

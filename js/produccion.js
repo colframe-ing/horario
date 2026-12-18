@@ -11,10 +11,10 @@
   const { token } = session;
   // "Admin" en esta pantalla es quien administra producción: Dirección o
   // Administrativo (PLAN_ACCESO §2).
-  const esAdmin = puedeOperar(session);
-  // Escanear Drive y cerrar o reactivar una carpeta CAMBIAN datos: son de
-  // Dirección. El administrativo ve la lista, el detalle y las anomalías.
-  const puedeCambiar = esDireccion(session);
+  const esAdmin = puede(session, 'prod', 'V') || puede(session, 'prog', 'V');
+  // Escanear Drive y cerrar o reactivar una carpeta CAMBIAN datos: piden
+  // Producción o Programación = Editar (el servidor decide cuál de las dos).
+  const puedeCambiar = puede(session, 'prod', 'E') || puede(session, 'prog', 'E');
 
   // ── Estado del módulo ────────────────────────────────────
   let proyectosData  = [];

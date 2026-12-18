@@ -154,6 +154,9 @@
   async function cargarMaestros(refrescar) {
     const res = await apiRemMaestros(token, refrescar);
     M = res;
+    // Remisiones = Ver (PLAN_PERMISOS fase 2): sin "Nueva". El servidor lo
+    // rechaza igual; esto es para no ofrecer lo que no se puede.
+    if ($('btnNueva')) $('btnNueva').classList.toggle('oculto', M.puedeEditar === false);
     prodIdx = {}; cliIdx = {};
     (M.productos || []).forEach(p => { prodIdx[p.id] = p; });
     (M.clientes || []).forEach(c => { cliIdx[c.cod] = c; });
@@ -1494,6 +1497,7 @@
    *  necesitan quedar bien en todos, no solo al abrir el editor. */
   function puedeEditarPostBloqueo() {
     if (!doc.docId) return false;
+    if (M.puedeEditar === false && !M.esAdmin) return false;   // Remisiones = Ver (PLAN_PERMISOS)
     const e = String(doc.estado || '').toUpperCase();
     if (e === 'BORRADOR' || e === 'POR_CONCILIAR') return true;
     if (e === 'DESPACHADA' || e === 'ENTREGADA') return !!M.esAdmin;

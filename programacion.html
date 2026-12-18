@@ -197,12 +197,13 @@
     /* Solo lectura (administrativo, 25-sep): se esconde todo lo que cambia la
        cola, el calendario o la configuración. Los ENLACES del menú ⋯ (hoja de
        vida, carpeta) se quedan; si una fila no tiene ninguno, el ⋯ sobra. */
-    .solo-lectura .row-menu button,
+    .solo-lectura .row-menu button:not([data-partir]):not([data-partir-envio]):not([data-ajustes]),
+    .sin-prog .row-menu [data-partir], .sin-prog .row-menu [data-partir-envio], .sin-prog .row-menu [data-ajustes],
     .solo-lectura .cola-drag-handle,
     .solo-lectura [data-agregar],
     .solo-lectura [data-reabrir],
     .solo-lectura #btnCfgGuardar { display:none !important; }
-    .solo-lectura .row-actions:not(:has(a.menu-link)) { display:none !important; }
+    .solo-lectura.sin-prog .row-actions:not(:has(a.menu-link)) { display:none !important; }
     .solo-lectura .cal-cell[data-dia] { cursor:default; }
     .aviso-solo-lectura { background:#EFF6FF; border:1px solid #BFDBFE; color:#1E40AF; border-radius:8px;
                           padding:8px 12px; font-size:0.82rem; margin-bottom:12px; }

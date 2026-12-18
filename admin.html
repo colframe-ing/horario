@@ -11,6 +11,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
+  <style>
+    /* Permisos por módulo (PLAN_PERMISOS fase 2): sin Editar, sin botones de cambiar. */
+    .sin-asis-e [data-acc="eliminar"], .sin-asis-e [data-acc="marcar"], .sin-asis-e [data-acc="cerrar"],
+    .sin-asis-e .btn-edit-sesion,
+    .sin-turnos-e #btnPoblarSemana, .sin-turnos-e #btnLimpiarSemana,
+    .sin-usuarios-e #btnNuevoOperario, .sin-usuarios-e [data-acc="editar"], .sin-usuarios-e [data-acc="desbloquear"] { display: none !important; }
+  </style>
 </head>
 <body>
 

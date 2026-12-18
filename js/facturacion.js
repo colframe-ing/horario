@@ -31,8 +31,23 @@
   var session = getSession();
   if (!session || !session.token) { location.href = 'index.html'; return; }
   // Solo admin: esta pantalla muestra precios, márgenes y cobros.
-  if (!esDireccion(session)) { location.href = 'produccion.html'; return; }
+  if (!puedeAbrir(session, 'facturacion.html')) { location.href = 'produccion.html'; return; }
   var token = session.token;
+  // Facturación = Ver (PLAN_PERMISOS fase 2): se ve todo, y lo que cambia algo
+  // no sale. Las llamadas que escriben se reemplazan en esta página por un
+  // aviso, así no hay que esconder botón por botón; el servidor rechaza igual.
+  if (!puede(session, 'fact', 'E')) {
+    var avisoFact = document.createElement('div');
+    avisoFact.className = 'aviso-solo-lectura';
+    avisoFact.textContent = 'Vista de solo lectura: ves la facturación; asignar, cerrar o anular lo hace quien tiene Facturación = Editar.';
+    var mainFact = document.querySelector('main') || document.body;
+    mainFact.insertBefore(avisoFact, mainFact.firstChild);
+    ['apiFacturaAsignar', 'apiFacturaAsignarLote', 'apiFacturaAsignacionAnular', 'apiFacturaCerrar', 'apiFacturaCerrarLote',
+     'apiFacturaCierreAnular', 'apiFacturaNcRelacionar', 'apiFacturaNcRelacionAnular', 'apiRemisionFacturar',
+     'apiRemisionDesfacturar'].forEach(function (n) {
+      window[n] = function () { return Promise.reject(new Error('Solo puedes ver Facturación.')); };
+    });
+  }
 
   var _datos = null;
   var _backendViejo = false;  // respondió un Apps Script anterior a esta pantalla

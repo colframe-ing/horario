@@ -20,7 +20,11 @@
   'use strict';
 
   var session = getSession();
-  if (!session || !session.token || !puedeOperar(session)) return;   // programacion.js ya redirige
+  if (!session || !session.token || !puede(session, 'mat', 'V')) {   // programacion.js ya redirige a quien no la abre
+    var mc = document.getElementById('materialesCard');
+    if (mc) mc.remove();   // Materiales = nada: la tarjeta no está
+    return;
+  }
   var token = session.token;
 
   var MESES_COR = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];

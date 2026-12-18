@@ -27,11 +27,13 @@
     if (bobinaQR) { try { sessionStorage.setItem('cf_volver', 'inventario.html?bobina=' + encodeURIComponent(bobinaQR)); } catch (e) { /* nada */ } }
     window.location.replace('index.html'); return;
   }
+  if (!puedeAbrir(session, 'inventario.html')) { window.location.replace(paginaInicio(session)); return; }
   var token = session.token;
-  // Registrar y ver las propias: todos. Ver todas y las existencias: Dirección
-  // y administrativo. Aprobar: solo Dirección (lo decide el servidor y lo dice
-  // `puedeAprobar`; esto solo acomoda la pantalla).
-  var opera = puedeOperar(session);
+  // Por módulo (PLAN_PERMISOS fase 2): registrar es Inventario = Editar; ver
+  // todas las recepciones, las existencias y lo producido sin remisión (con
+  // valores), Inventario: aprobar = Ver; aprobar y cargar el mes, = Editar. Lo
+  // decide el servidor (y lo dice `puedeAprobar`); esto solo acomoda la pantalla.
+  var opera = puede(session, 'invapr', 'V');
 
   var MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
@@ -1123,12 +1125,29 @@
 
   function init() {
     $('userName').textContent = session.nombre || '';
+    // Las pestañas, por módulo; la primera que quede se abre.
+    var TAB_PIDE = { registrar: ['inv', 'E'], recepciones: ['inv', 'V'], acero: ['acero', 'V'] };
+    Object.keys(TAB_PIDE).forEach(function (t) {
+      if (!puede(session, TAB_PIDE[t][0], TAB_PIDE[t][1])) {
+        var b = document.querySelector('.tab-btn[data-tab="' + t + '"]');
+        if (b) b.remove();
+      }
+    });
     if (opera) {
-      $('modNav').classList.remove('hidden');
       $('tabExistencias').classList.remove('hidden');
       $('tabProducido').classList.remove('hidden');
-      // Cargar el mes es el cierre contable: solo Dirección (lo valida el servidor).
-      if (esDireccion(session)) $('tabMes').classList.remove('hidden');
+      // Cargar el mes es el cierre contable: Inventario: aprobar = Editar (lo valida el servidor).
+      if (puede(session, 'invapr', 'E')) $('tabMes').classList.remove('hidden');
+    }
+    if (!document.querySelector('.tab-btn[data-tab="registrar"]')) {
+      var primera = document.querySelector('.tab-btn:not(.hidden)');
+      if (primera) mostrarTab(primera.getAttribute('data-tab'));
+    }
+    // El menú de módulos, para quien tiene algo más que la planta.
+    var masQuePlanta = ['prod', 'prog', 'cotiz', 'mat', 'fact', 'asis', 'turnos', 'usuarios', 'invapr', 'remadm']
+      .some(function (m) { return puede(session, m, 'V'); });
+    if (masQuePlanta) {
+      $('modNav').classList.remove('hidden');
     } else {
       $('lnkInicio').classList.remove('hidden');
     }
@@ -1262,9 +1281,9 @@
     $('mesAcero').addEventListener('click', function (e) { if (e.target.id === 'btnCargarAcero') cargarAcero(); });
     $('mesAcero').addEventListener('change', function (e) { if (e.target.id === 'mesRevDesde') revisarAcero(e.target.value); });
 
-    cargarLista();
+    if (puede(session, 'inv', 'V')) cargarLista();
     // Llegó desde el QR de un sticker: directo a esa bobina, con sus botones.
-    if (bobinaQR) { $('acFiltro').value = bobinaQR; mostrarTab('acero'); }
+    if (bobinaQR && puede(session, 'acero', 'V')) { $('acFiltro').value = bobinaQR; mostrarTab('acero'); }
   }
   init();
 })();
