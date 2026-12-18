@@ -518,6 +518,14 @@ async function apiInvAcero(token) {
 async function apiInvBobinaTrasladar(token, codigo, sede) {
   return apiCall('inv_bobina_trasladar', { token, codigo, sede });
 }
+/** Varias bobinas a la vez (18-dic). accion: 'estado' | 'sede' | 'datos'; extra: { estado } | { sede } | { datos }. */
+async function apiInvBobinasLote(token, codigos, accion, extra) {
+  return apiCall('inv_bobinas_lote', Object.assign({ token, codigos, accion }, extra || {}));
+}
+/** Las opciones de los desplegables del acero (18-dic, solo Dirección). */
+async function apiInvAceroOpciones(token, opciones) {
+  return apiCall('inv_acero_opciones', { token, opciones });
+}
 async function apiInvBobinaMarcar(token, codigo, estado, kg) {
   return apiCall('inv_bobina_marcar', { token, codigo, estado, kg: kg == null ? '' : kg });
 }

@@ -138,7 +138,7 @@
    * todo otra vez (rangos de peso y precio, valores conocidos, códigos usados).
    * `r.lineas` = [{ codigo, calibre, grado, galvanizado, pesoKg, precioKg }].
    */
-  function validarAceroLocal(r, hoy, desde) {
+  function validarAceroLocal(r, hoy, desde, anchos) {
     var errores = [];
     if (!String(r.proveedor || '').trim()) errores.push('Falta el proveedor.');
     if (!String(r.factura || '').trim() && !String(r.remisionProveedor || '').trim()) {
@@ -157,9 +157,11 @@
       if (vistos[cod]) { errores.push(n + ': el código ' + cod + ' está dos veces.'); return; }
       vistos[cod] = true;
       if (!String(l.calibre || '') || !String(l.grado || '') || !String(l.galvanizado || '')) { errores.push(n + ' (' + cod + '): elige calibre, grado y galvanizado.'); return; }
+      // El ancho (18-dic): obligatorio cuando ya hay anchos en la lista de Dirección.
+      if (!String(l.ancho || '').trim() && (anchos || []).length) { errores.push(n + ' (' + cod + '): elige el ancho.'); return; }
       if (!(numero(l.pesoKg) > 0)) { errores.push(n + ' (' + cod + '): falta el peso neto.'); return; }
       if (!(numero(l.precioKg) > 0)) { errores.push(n + ' (' + cod + '): falta el precio por kg.'); return; }
-      lineas.push({ codigo: cod, calibre: l.calibre, grado: l.grado, galvanizado: l.galvanizado,
+      lineas.push({ codigo: cod, calibre: l.calibre, grado: l.grado, galvanizado: l.galvanizado, ancho: String(l.ancho || '').trim(),
                     pesoKg: String(l.pesoKg).trim(), precioKg: String(l.precioKg).trim() });
     });
     if (!lineas.length && !errores.some(function (e) { return /^Bobina/.test(e); })) errores.push('Agrega al menos una bobina.');
@@ -171,13 +173,13 @@
     var bs = rc.bobinas || [];
     var kg = bs.reduce(function (t, b) { return t + (+b.pesoKg || 0); }, 0);
     return '<div class="table-wrap"><table class="rec-tabla"><thead><tr><th>Código</th><th>Calibre</th><th>Grado</th>' +
-      '<th>Galvanizado</th><th class="n">Peso neto</th><th class="n">$ / kg</th></tr></thead><tbody>' +
+      '<th>Galvanizado</th><th class="n">Ancho</th><th class="n">Peso neto</th><th class="n">$ / kg</th></tr></thead><tbody>' +
       bs.map(function (b) {
         return '<tr><td>' + esc(b.codigo) + '</td><td>' + esc(b.calibre) + '</td><td>' + esc(b.grado) + '</td><td>' + esc(b.galvanizado) +
-          '</td><td class="n"><strong>' + fmtNum(b.pesoKg, 0) + '</strong> <span class="und">kg</span></td><td class="n">' +
+          '</td><td class="n">' + (b.ancho == null ? '—' : esc(b.ancho)) + '</td><td class="n"><strong>' + fmtNum(b.pesoKg, 0) + '</strong> <span class="und">kg</span></td><td class="n">' +
           (b.precioKg == null ? '—' : fmtNum(b.precioKg, 0)) + '</td></tr>';
       }).join('') +
-      '<tr><td colspan="4"><strong>' + bs.length + ' bobina' + (bs.length === 1 ? '' : 's') + '</strong></td><td class="n"><strong>' +
+      '<tr><td colspan="5"><strong>' + bs.length + ' bobina' + (bs.length === 1 ? '' : 's') + '</strong></td><td class="n"><strong>' +
       fmtNum(kg, 0) + '</strong> <span class="und">kg</span></td><td></td></tr></tbody></table></div>';
   }
 
@@ -315,7 +317,8 @@
    * previa del Excel de acero (Cargar inventario del mes), y en un mismo
    * bloque la última declaración gana (lo vigila sin_funciones_repetidas.test).
    */
-  function aceroVistaHtml(a, f, sedeFiltro) {
+  function aceroVistaHtml(a, f, sedeFiltro, sel) {
+    sel = sel || {};   // las seleccionadas (18-dic): código → true
     if (!a) return '<div class="empty-state"><p>Cargando el acero…</p></div>';
     if (a.sinCierre) return '<div class="empty-state"><p>Todavía no hay ninguna verificación de acero cargada.</p></div>';
     var kg = function (n) { return fmtNum(n, 0) + ' <span class="und">kg</span>'; };
@@ -363,23 +366,29 @@
     var todas = (a.bobinas || []).filter(function (b) { return !sede || b.sede === sede; });
     var bs = todas.filter(function (b) {
       if (!f) return true;
-      return [b.codigo, b.calibre, b.grado, b.galvanizado, b.proveedor, b.factura, b.sede].join(' ').toLowerCase().indexOf(f) > -1;
+      return [b.codigo, b.calibre, b.grado, b.galvanizado, b.proveedor, b.factura, b.sede, b.ancho == null ? '' : b.ancho + ' mm'].join(' ').toLowerCase().indexOf(f) > -1;
     });
     var otrasSedes = function (b) { return (a.sedesActivas || []).filter(function (s) { return s !== b.sede; }); };
     h += '<div class="inv-sub">Bobinas en planta' + (sede ? ' en ' + esc(sedeCorta(sede)) : '') + (f ? ' (' + bs.length + ' de ' + todas.length + ')' : '') + '</div>' +
       '<p class="inv-nota" style="margin-top:0;">Al desmontar una a medio usar: <strong>Parcial</strong> y los kg que le quedan (sale su sticker nuevo). Al terminarla: <strong>Consumida</strong>.</p>';
     if (!bs.length) return h + '<div class="empty-state"><p>' + (f ? 'Ninguna bobina coincide con la búsqueda.' : 'No hay bobinas en planta.') + '</p></div>';
+    // Varias a la vez (18-dic): la casilla de cada tarjeta, y marcar todas las que se ven.
+    var nSel = bs.filter(function (b) { return sel[b.codigo]; }).length;
+    h += '<div class="ac-selbar-top"><button type="button" class="btn btn-ghost btn-sm" data-acselvis="' + (nSel === bs.length ? '0' : '1') + '">' +
+      (nSel === bs.length ? 'Quitar la selección' : 'Seleccionar las ' + bs.length + ' que se ven') + '</button></div>';
     // Tarjetas y no tabla: se marca desde el celular junto a la máquina, y en
     // una tabla los botones quedaban fuera de la pantalla (medido: 684 px de
     // tabla en 375 de pantalla).
     return h + '<div class="ac-bobinas">' + bs.map(function (b) {
       var parcial = b.estado === 'Parcial';
       var cod = esc(b.codigo);
-      return '<div class="ac-bob"><div class="ac-bob-top"><strong>' + cod + '</strong>' +
+      var marcada = !!sel[b.codigo];
+      return '<div class="ac-bob' + (marcada ? ' sel' : '') + '"><div class="ac-bob-top">' +
+        '<label class="ac-check" title="Seleccionar"><input type="checkbox" data-acsel="' + cod + '"' + (marcada ? ' checked' : '') + '> <strong>' + cod + '</strong></label>' +
         (b.nueva ? ' <span class="und">nueva</span>' : '') + (parcial ? ' <span class="ex-estado BAJO">Parcial</span>' : '') +
         '<span class="ac-kg">' + fmtNum(b.kg, 0) + ' kg' + (parcial ? ' <span class="und">de ' + fmtNum(b.pesoKg, 0) + '</span>' : '') + '</span></div>' +
         '<div class="rec-meta"><strong>📍 ' + esc(sedeCorta(b.sede)) + '</strong> · Cal ' + esc(b.calibre) + ' · G' + esc(b.grado) + ' · ' +
-        esc(b.galvanizado) + ' · ' + esc(b.proveedor) + ' · ingresó ' + esc(fechaCorta(b.fechaIngreso)) + '</div>' +
+        esc(b.galvanizado) + (b.ancho == null ? '' : ' · <strong>' + esc(b.ancho) + ' mm</strong>') + ' · ' + esc(b.proveedor) + ' · ingresó ' + esc(fechaCorta(b.fechaIngreso)) + '</div>' +
         '<div class="ac-acc">' +
         '<button class="btn btn-ghost btn-sm" data-bob="Parcial" data-cod="' + cod + '" data-kg="' + esc(b.kg) + '">Parcial</button>' +
         '<button class="btn btn-ghost btn-sm" data-bob="Consumido" data-cod="' + cod + '">Consumida</button>' +
@@ -592,7 +601,8 @@
   }
   // ── Registrar acero (25-nov) ─────────────────────────────────────────────
   var _modo = '';   // '' = accesorios · 'ACERO' = bobinas
-  var ACERO_DEF = { calibre: [18, 20, 22], grado: [33, 40, 50], galvanizado: ['Z-180', 'Z-275', 'ZAM'] };
+  var ACERO_DEF = { calibre: [18, 20, 22], grado: [33, 40, 50], galvanizado: ['Z-180', 'Z-275', 'ZAM'], ancho: [] };
+  var ETIQ_ACERO = { calibre: 'Calibre', grado: 'Grado', galvanizado: 'Galvanizado', ancho: 'Ancho (mm)' };
   function aceroCfg() { return (_lista && _lista.acero) || { desde: '', conocidos: ACERO_DEF, puedeNuevo: false }; }
   function opcionesHtml(valores, elegido, puedeNuevo) {
     var vs = (valores || []).map(String);
@@ -604,13 +614,16 @@
   function filaBobinaHtml(prev) {
     var c = aceroCfg(), k = c.conocidos || ACERO_DEF, p = prev || {};
     var sel = function (campo) {
-      return '<div><label>' + { calibre: 'Calibre', grado: 'Grado', galvanizado: 'Galvanizado' }[campo] + '</label>' +
+      return '<div><label>' + ETIQ_ACERO[campo] + '</label>' +
         '<select data-campo="' + campo + '">' + opcionesHtml(k[campo], p[campo], c.puedeNuevo) + '</select></div>';
     };
+    // El ancho (18-dic): de la lista que puso Dirección; sin lista todavía, a mano y opcional.
+    var ancho = (k.ancho || []).length ? sel('ancho')
+      : '<div><label>Ancho (mm)</label><input type="text" inputmode="decimal" data-campo="ancho" placeholder="opcional" value="' + esc(p.ancho || '') + '"></div>';
     return '<div class="rec-bobina">' +
       '<div class="rec-cod"><label>Código</label><input type="text" data-campo="codigo" autocomplete="off" placeholder="factura-nº, p. ej. 1560-05" value="' +
         esc(p.codigo ? siguienteCodigo(p.codigo) : '') + '"></div>' +
-      sel('calibre') + sel('grado') + sel('galvanizado') +
+      sel('calibre') + sel('grado') + sel('galvanizado') + ancho +
       '<div><label>Peso neto (kg)</label><input type="text" inputmode="decimal" data-campo="pesoKg"></div>' +
       '<div><label>$ por kg</label><input type="text" inputmode="decimal" data-campo="precioKg" value="' + esc(p.precioKg || '') + '"></div>' +
       '<button type="button" class="rec-quitar" data-quitar title="Quitar la bobina" aria-label="Quitar la bobina">✕</button></div>';
@@ -619,7 +632,7 @@
     return Array.prototype.map.call(document.querySelectorAll('#recBobinas .rec-bobina'), function (f) {
       var v = function (k) { return f.querySelector('[data-campo="' + k + '"]').value; };
       return { codigo: v('codigo'), calibre: v('calibre'), grado: v('grado'), galvanizado: v('galvanizado'),
-               pesoKg: v('pesoKg'), precioKg: v('precioKg') };
+               ancho: v('ancho'), pesoKg: v('pesoKg'), precioKg: v('precioKg') };
     });
   }
   function agregarBobina() {
@@ -655,7 +668,7 @@
   function registrarAcero() {
     var f = leerFormulario();
     var c = aceroCfg();
-    var v = validarAceroLocal(Object.assign({}, f, { lineas: leerBobinas() }), hoyBogota(), c.desde);
+    var v = validarAceroLocal(Object.assign({}, f, { lineas: leerBobinas() }), hoyBogota(), c.desde, (c.conocidos || {}).ancho);
     if ((c.sedes || []).length > 1 && !$('recSede').value) v.errores.unshift('Elige a qué sede llegó el acero.');
     var caja = $('recError');
     if (v.errores.length) { caja.textContent = v.errores.join('\n'); caja.classList.remove('hidden'); return; }
@@ -795,7 +808,7 @@
   // ── Acero (25-nov) ─────────────────────────────────────────────────────
   var _acSede = '';   // la sede elegida en la pestaña Acero ('' = todas)
   function pintarAceroVista() {
-    if (_acero) $('acCuerpo').innerHTML = aceroVistaHtml(_acero, $('acFiltro').value.trim().toLowerCase(), _acSede);
+    if (_acero) $('acCuerpo').innerHTML = aceroVistaHtml(_acero, $('acFiltro').value.trim().toLowerCase(), _acSede, _acSel);
   }
   /** Pasar una bobina a otra sede. Con una sola sede posible, confirmar; con varias, el número. */
   function trasladarBobina(btn) {
@@ -819,8 +832,138 @@
       .catch(function (e) { btn.disabled = false; fallo(e); });
   }
   function cargarAceroVista() {
-    return apiInvAcero(token).then(function (r) { _acero = r; pintarAceroVista(); })
-      .catch(function (e) { fallo(e, $('acCuerpo')); });
+    return apiInvAcero(token).then(function (r) {
+      _acero = r;
+      // La selección sobrevive a recargar, pero solo con las que siguen en planta.
+      var hay = {};
+      (r.bobinas || []).forEach(function (b) { hay[b.codigo] = true; });
+      Object.keys(_acSel).forEach(function (c) { if (!hay[c]) delete _acSel[c]; });
+      pintarAceroVista();
+      pintarOpcionesAcero();
+    }).catch(function (e) { fallo(e, $('acCuerpo')); });
+  }
+
+  // ── Varias bobinas a la vez (18-dic) ──────────────────────────────────
+  var _acSel = {};   // código → true
+  function codigosSel() { return Object.keys(_acSel); }
+  /** La barra de abajo: cuántas hay seleccionadas y qué se les puede hacer. */
+  function pintarLote() {
+    var n = codigosSel().length, barra = $('acLote');
+    if (!n) { barra.classList.add('hidden'); $('acCorregir').classList.add('hidden'); return; }
+    var otras = (_acero && _acero.sedesActivas) || [];
+    barra.innerHTML = '<strong>' + n + ' seleccionada' + (n === 1 ? '' : 's') + '</strong>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-lote="Consumido">Consumidas</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-lote="Descartado">Descartar</button>' +
+      (otras.length > 1 ? '<button type="button" class="btn btn-ghost btn-sm" data-lote="sede">Trasladar</button>' : '') +
+      (_acero && _acero.puedeCorregir ? '<button type="button" class="btn btn-ghost btn-sm" data-lote="datos">Corregir datos</button>' : '') +
+      '<button type="button" class="btn btn-ghost btn-sm" data-lote="nada" title="Quitar la selección" aria-label="Quitar la selección">✕</button>';
+    barra.classList.remove('hidden');
+  }
+  function elegirBobina(cod, si) {
+    if (si) _acSel[cod] = true; else delete _acSel[cod];
+  }
+  /** Manda el lote y, si salió, limpia la selección y recarga. */
+  function enviarLote(accion, extra, btn, textoOk) {
+    var cods = codigosSel();
+    if (btn) btn.disabled = true;
+    return apiInvBobinasLote(token, cods, accion, extra)
+      .then(function (r) {
+        var om = (r.omitidas || []).length;
+        toast(textoOk(r.hechas) + (om ? ' ' + om + ' ya estaba' + (om === 1 ? '' : 'n') + ' así: ' + r.omitidas.join(', ') + '.' : ''), 'success', 7000);
+        _acSel = {};
+        $('acCorregir').classList.add('hidden');
+        pintarLote();
+        return cargarAceroVista();
+      })
+      .catch(function (e) { fallo(e); })
+      .finally(function () { if (btn) btn.disabled = false; });
+  }
+  function accionLote(btn) {
+    var que = btn.getAttribute('data-lote'), n = codigosSel().length;
+    var plural = n === 1 ? 'la bobina' : 'las ' + n + ' bobinas';
+    if (que === 'nada') { _acSel = {}; pintarAceroVista(); pintarLote(); return; }
+    if (que === 'Consumido' || que === 'Descartado') {
+      if (!window.confirm('¿Marcar ' + plural + ' como ' + (que === 'Consumido' ? 'CONSUMIDAS' : 'DESCARTADAS') + '? Salen del acero en planta.\n\n' +
+                          codigosSel().join(', '))) return;
+      enviarLote('estado', { estado: que }, btn, function (k) { return k + ' ' + (que === 'Consumido' ? 'consumida' : 'descartada') + (k === 1 ? '' : 's') + '.'; });
+      return;
+    }
+    if (que === 'sede') {
+      var sedes = (_acero && _acero.sedesActivas) || [];
+      var x = window.prompt('¿A qué sede pasan ' + plural + '? Escribe el número:\n' +
+        sedes.map(function (s, i) { return (i + 1) + ' = ' + sedeCorta(s); }).join('\n'));
+      if (x == null) return;
+      var destino = sedes[parseInt(x, 10) - 1];
+      if (!destino) { toast('Ese número no es de ninguna sede.', 'warning'); return; }
+      enviarLote('sede', { sede: destino }, btn, function (k) { return k + ' pasada' + (k === 1 ? '' : 's') + ' a ' + sedeCorta(destino) + '.'; });
+      return;
+    }
+    if (que === 'datos') abrirCorregir();
+  }
+  /** Corregir datos (solo Dirección): lo que se deja en "no cambiar" no se toca. */
+  function abrirCorregir() {
+    var o = (_acero && _acero.opciones) || ACERO_DEF;
+    var sel = function (campo) {
+      return '<div class="form-group"><label>' + ETIQ_ACERO[campo] + '</label><select data-cor="' + campo + '">' +
+        '<option value="">— no cambiar —</option>' + (o[campo] || []).map(function (v) {
+          return '<option value="' + esc(v) + '">' + esc(v) + '</option>';
+        }).join('') + '</select></div>';
+    };
+    var p = $('acCorregir');
+    p.innerHTML = '<div class="inv-sub" style="margin-top:0;">Corregir ' + codigosSel().length + ' bobina' + (codigosSel().length === 1 ? '' : 's') + '</div>' +
+      '<p class="inv-nota" style="margin-top:0;">Solo cambia lo que elijas. Queda en la auditoría, y la carga del Excel del mes no lo deshace.</p>' +
+      '<div class="inv-grid">' + sel('calibre') + sel('grado') + sel('galvanizado') + sel('ancho') +
+      '<div class="form-group"><label>Proveedor</label><input type="text" data-cor="proveedor" placeholder="no cambiar" maxlength="80"></div></div>' +
+      '<div class="inv-acciones"><button type="button" class="btn btn-ghost btn-sm" data-cor-acc="cancelar">Cancelar</button>' +
+      '<button type="button" class="btn btn-primary btn-sm" data-cor-acc="guardar">Guardar cambios</button></div>';
+    p.classList.remove('hidden');
+    p.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function guardarCorregir(btn) {
+    var datos = {};
+    Array.prototype.forEach.call(document.querySelectorAll('#acCorregir [data-cor]'), function (el) {
+      if (String(el.value).trim()) datos[el.getAttribute('data-cor')] = String(el.value).trim();
+    });
+    if (!Object.keys(datos).length) { toast('Elige al menos un dato para cambiar.', 'warning'); return; }
+    var resumen = Object.keys(datos).map(function (k) { return (ETIQ_ACERO[k] || 'Proveedor') + ': ' + datos[k]; }).join('\n');
+    if (!window.confirm('¿Cambiarle a ' + codigosSel().length + ' bobina(s)?\n\n' + resumen)) return;
+    enviarLote('datos', { datos: datos }, btn, function (k) { return k + ' corregida' + (k === 1 ? '' : 's') + '.'; });
+  }
+
+  // ── Las opciones de los desplegables (18-dic, solo Dirección) ──────────
+  function pintarOpcionesAcero() {
+    var caja = $('acOpciones');
+    if (!_acero || !_acero.puedeCorregir || !_acero.opciones) { caja.innerHTML = ''; return; }
+    if (caja.querySelector('details[open]')) return;   // no borrar lo que se está escribiendo
+    var o = _acero.opciones;
+    var campo = function (k, ayuda) {
+      return '<div class="form-group"><label for="acOpc-' + k + '">' + ETIQ_ACERO[k] + '</label>' +
+        '<input type="text" id="acOpc-' + k + '" value="' + esc((o[k] || []).join(', ')) + '" placeholder="' + esc(ayuda) + '"></div>';
+    };
+    caja.innerHTML = '<details class="inv-card" style="margin-top:14px;"><summary><strong>Opciones de los desplegables</strong> ' +
+      '<span class="und">calibre, grado, galvanizado y ancho</span></summary>' +
+      '<p class="inv-nota">Separadas por coma. Son las que se ofrecen al recibir acero y al corregir datos. Quitar una no cambia las bobinas que ya la tienen. ' +
+      'Con anchos en la lista, el ancho se vuelve obligatorio al recibir.</p>' +
+      '<div class="inv-grid">' + campo('calibre', '18, 20, 22') + campo('grado', '33, 40, 50') + campo('galvanizado', 'Z-180, Z-275, ZAM') +
+      campo('ancho', 'en mm, separados por coma') + '</div>' +
+      '<div class="inv-acciones"><button type="button" class="btn btn-primary btn-sm" id="btnAcOpciones">Guardar opciones</button></div></details>';
+  }
+  function guardarOpcionesAcero(btn) {
+    var op = {};
+    ['calibre', 'grado', 'galvanizado', 'ancho'].forEach(function (k) {
+      op[k] = $('acOpc-' + k).value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+    });
+    btn.disabled = true;
+    apiInvAceroOpciones(token, op)
+      .then(function (r) {
+        toast('Opciones guardadas.', 'success');
+        _acero.opciones = r.opciones;
+        $('acOpciones').querySelector('details').open = false;
+        pintarOpcionesAcero();
+        return cargarLista();   // el formulario de recepción las vuelve a pedir
+      })
+      .catch(function (e) { fallo(e); })
+      .finally(function () { btn.disabled = false; });
   }
   /** Parcial (con los kg que le quedan, estimados), Consumido o Descartado. */
   function marcarBobina(btn) {
@@ -1026,7 +1169,7 @@
     $('recBobinas').addEventListener('change', function (e) {
       // "Otro…" (solo Dirección): un material nuevo. El servidor lo vuelve a validar.
       if (e.target.tagName !== 'SELECT' || e.target.value !== '__otro') return;
-      var nuevo = window.prompt('¿Qué ' + ({ calibre: 'calibre', grado: 'grado', galvanizado: 'galvanizado' }[e.target.getAttribute('data-campo')]) + ' es?');
+      var nuevo = window.prompt('¿Qué ' + String(ETIQ_ACERO[e.target.getAttribute('data-campo')] || '').toLowerCase() + ' es?');
       if (!nuevo || !nuevo.trim()) { e.target.value = ''; return; }
       var o = document.createElement('option');
       o.value = nuevo.trim().toUpperCase(); o.textContent = o.value;
@@ -1061,7 +1204,35 @@
       var t = e.target.closest('[data-tras]');
       if (t) { trasladarBobina(t); return; }
       var s = e.target.closest('[data-acsede]');
-      if (s) { _acSede = s.getAttribute('data-acsede'); pintarAceroVista(); }
+      if (s) { _acSede = s.getAttribute('data-acsede'); pintarAceroVista(); return; }
+      // Seleccionar (o soltar) todas las que se ven con el filtro y la sede de ahora.
+      var v = e.target.closest('[data-acselvis]');
+      if (v) {
+        var si = v.getAttribute('data-acselvis') === '1';
+        Array.prototype.forEach.call($('acCuerpo').querySelectorAll('[data-acsel]'), function (c) { elegirBobina(c.getAttribute('data-acsel'), si); });
+        pintarAceroVista(); pintarLote();
+      }
+    });
+    // Varias a la vez (18-dic)
+    $('acCuerpo').addEventListener('change', function (e) {
+      var c = e.target.closest('[data-acsel]');
+      if (!c) return;
+      elegirBobina(c.getAttribute('data-acsel'), c.checked);
+      pintarAceroVista(); pintarLote();
+    });
+    $('acLote').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-lote]');
+      if (b) accionLote(b);
+    });
+    $('acCorregir').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-cor-acc]');
+      if (!b) return;
+      if (b.getAttribute('data-cor-acc') === 'cancelar') $('acCorregir').classList.add('hidden');
+      else guardarCorregir(b);
+    });
+    $('acOpciones').addEventListener('click', function (e) {
+      var b = e.target.closest('#btnAcOpciones');
+      if (b) guardarOpcionesAcero(b);
     });
 
     $('prCorte').value = hoyBogota();

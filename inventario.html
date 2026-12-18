@@ -42,8 +42,17 @@
     .ac-kg { margin-left: auto; font-weight: 700; }
     .ac-acc { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
     .ac-acc .btn { flex: 1; }
+    /* Varias a la vez (18-dic): la casilla, la tarjeta marcada y la barra de abajo. */
+    .ac-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+    .ac-check input { width: 20px; height: 20px; }
+    .ac-bob.sel { border-color: var(--cf-blue); box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25); }
+    .ac-selbar-top { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+    .ac-lote { position: sticky; bottom: 0; z-index: 20; display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
+               background: #fff; border-top: 2px solid var(--cf-gray-mid); box-shadow: 0 -4px 12px rgba(0,0,0,0.08);
+               padding: 10px 12px; margin-top: 12px; border-radius: 10px 10px 0 0; }
+    .ac-lote strong { margin-right: auto; }
     /* Una bobina (25-nov): código, calibre, grado, galvanizado, kg, $/kg. */
-    .rec-bobina { display: grid; grid-template-columns: minmax(110px, 1.4fr) repeat(3, minmax(70px, 1fr)) minmax(80px, 1fr) minmax(80px, 1fr) auto; gap: 8px; align-items: end; padding: 10px 0; border-bottom: 1px solid var(--cf-gray-mid); }
+    .rec-bobina { display: grid; grid-template-columns: minmax(110px, 1.4fr) repeat(4, minmax(70px, 1fr)) minmax(80px, 1fr) minmax(80px, 1fr) auto; gap: 8px; align-items: end; padding: 10px 0; border-bottom: 1px solid var(--cf-gray-mid); }
     .rec-bobina:last-child { border-bottom: none; }
     .rec-bobina label { display: block; font-size: 0.7rem; font-weight: 700; color: var(--cf-gray-text); text-transform: uppercase; margin-bottom: 4px; }
     .rec-bobina input, .rec-bobina select { width: 100%; }
@@ -236,7 +245,11 @@
         <input type="search" id="acFiltro" placeholder="Buscar código, calibre, proveedor o factura" style="flex:1;min-width:180px;">
         <button id="btnRefrescarAc" class="btn btn-ghost btn-sm">🔄 Actualizar</button>
       </div>
+      <div id="acCorregir" class="inv-card hidden"></div>
       <div id="acCuerpo"><div class="empty-state"><p>Cargando…</p></div></div>
+      <div id="acOpciones"></div>
+      <!-- Varias a la vez (18-dic): la barra aparece al seleccionar una bobina. -->
+      <div id="acLote" class="ac-lote hidden" role="toolbar" aria-label="Acciones para las bobinas seleccionadas"></div>
     </section>
 
     <section class="tab-panel" id="panel-existencias">
