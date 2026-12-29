@@ -1944,6 +1944,10 @@
     BOBINA_TRASLADADA:          { txt: 'Bobina trasladada',          color: '#2563EB', g: 'Inventario (hoja AuditoriaRemisiones)' },
     BOBINA_CORREGIDA:           { txt: 'Bobina corregida',           color: '#7C3AED', g: 'Inventario (hoja AuditoriaRemisiones)' },
     ACERO_OPCIONES:             { txt: 'Opciones del acero',         color: '#7C3AED', g: 'Inventario (hoja AuditoriaRemisiones)' },
+    ACERO_CONTEO:               { txt: 'Conteo de acero cargado',    color: '#16A34A', g: 'Inventario (hoja AuditoriaRemisiones)' },
+    INV_AJUSTE_GUARDADO:        { txt: 'Ajuste de acero guardado',   color: '#2563EB', g: 'Inventario (hoja AuditoriaRemisiones)' },
+    INV_AJUSTE_QUITADO:         { txt: 'Ajuste de acero quitado',    color: '#DC2626', g: 'Inventario (hoja AuditoriaRemisiones)' },
+    INV_AJUSTES_COPIADOS:       { txt: 'Ajustes de acero copiados',  color: '#2563EB', g: 'Inventario (hoja AuditoriaRemisiones)' },
     // Solo aparece cuando remConciliar encuentra un documento DESPACHADO sin
     // sus movimientos de inventario y los completa (R4-04). En rojo a
     // propósito: cada fila de estas es un despacho que estuvo sin registrar

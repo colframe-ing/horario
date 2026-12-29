@@ -455,6 +455,142 @@
     return h;
   }
 
+  // ── El conteo de fin de mes (29-dic) ────────────────────────────────────
+  // Papel y después pantalla: la lista sale en el MISMO orden que el PDF
+  // (`_invOrdenConteo` en Inventario.gs). Lo marcado se guarda en este equipo
+  // mientras se escribe: son más de cien bobinas y se puede ir la señal.
+
+  function ordenConteo(a, b) {
+    var n = function (v) { return v == null || v === '' ? 0 : +v || 0; };
+    return String(a.sede).localeCompare(String(b.sede)) || n(a.calibre) - n(b.calibre) || n(a.grado) - n(b.grado) ||
+      String(a.galvanizado).localeCompare(String(b.galvanizado)) || n(a.ancho) - n(b.ancho) ||
+      String(a.codigo).localeCompare(String(b.codigo), 'es', { numeric: true });
+  }
+
+  /** Cuántas SÍ, NO y sin marcar, y los kg que quedarían. `marcas`[fila] = { esta, kg }. */
+  function resumenConteo(bobinas, marcas) {
+    var r = { si: 0, no: 0, faltan: 0, kg: 0 };
+    (bobinas || []).forEach(function (b) {
+      var m = marcas[b.fila] || {};
+      if (m.esta === 'SI') {
+        r.si++;
+        var k = kgEscrito(m.kg);
+        r.kg += isNaN(k) ? b.kg : k;
+      } else if (m.esta === 'NO') r.no++;
+      else r.faltan++;
+    });
+    return r;
+  }
+
+  /** "1.200" es mil doscientos (igual que el servidor). NaN si está vacío o no es número. */
+  function kgEscrito(v) {
+    var s = String(v == null ? '' : v).trim();
+    return numero(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s) ? s.replace(/\./g, '') : s);
+  }
+
+  function conteoFilasHtml(bobinas, marcas, filtro) {
+    var grupo = null;
+    return (bobinas || []).slice().sort(ordenConteo).filter(function (b) {
+      return !filtro || [b.codigo, b.proveedor, b.sede, b.ancho].join(' ').toLowerCase().indexOf(filtro) > -1;
+    }).map(function (b) {
+      var m = marcas[b.fila] || {};
+      var g = sedeCorta(b.sede) + ' · Cal ' + b.calibre + ' · G' + b.grado + ' · ' + b.galvanizado;
+      var h = g === grupo ? '' : '<div class="inv-sub">' + esc(g) + '</div>';
+      grupo = g;
+      var bt = function (v, t) {
+        return '<button type="button" class="ct-bt' + (m.esta === v ? ' on ' + v : '') + '" data-ct="' + v + '" data-fila="' + esc(b.fila) +
+          '" aria-pressed="' + (m.esta === v) + '">' + t + '</button>';
+      };
+      return h + '<div class="ct-fila"><div class="ct-cod"><strong>' + esc(b.codigo) + '</strong>' +
+        '<div class="und">' + (b.ancho == null ? '' : esc(b.ancho) + ' mm · ') + esc(b.proveedor) + ' · ' + fmtNum(b.kg, 0) + ' kg' +
+        (b.estado === 'Parcial' ? ' (parcial)' : '') + '</div></div>' + bt('SI', 'SÍ') + bt('NO', 'NO') +
+        '<input type="text" inputmode="decimal" data-ctkg="' + esc(b.fila) + '" value="' + esc(m.kg == null ? '' : m.kg) + '" placeholder="' + esc(Math.round(b.kg)) +
+        '" aria-label="Kg actuales de ' + esc(b.codigo) + '"' + (m.esta === 'NO' ? ' disabled' : '') + '></div>';
+    }).join('') || '<p class="inv-nota">Ninguna bobina coincide con la búsqueda.</p>';
+  }
+
+  // ── La valoración del acero: ajustes por proyecto (29-dic) ──────────────
+  var TIPO_AJ = {
+    PRODUCIDO_SIN_FACTURAR: { signo: '+', txt: 'Producido sin facturar' },
+    FACTURADO_SIN_PRODUCIR: { signo: '−', txt: 'Facturado sin producir' },
+    OTRO_SUMAR: { signo: '+', txt: 'Otro: sumar' },
+    OTRO_RESTAR: { signo: '−', txt: 'Otro: restar' },
+  };
+
+  /** Un número con su signo: "+5.400", "−8.194", "0". */
+  function conSigno(n, pref) {
+    if (n == null) return '—';
+    return (n > 0 ? '+' : n < 0 ? '−' : '') + (pref || '') + fmtNum(Math.abs(n), 0);
+  }
+
+  function valoracionHtml(r) {
+    var b = r.base;
+    var t = r.porTipo || {};
+    var otros = (t.OTRO_SUMAR || 0) - (t.OTRO_RESTAR || 0);
+    var pesos = function (n) { return n == null ? '—' : (n < 0 ? '−' : '') + '$' + fmtNum(Math.abs(n), 0); };
+    var fila = function (txt, kg, clase) {
+      return '<tr' + (clase ? ' class="' + clase + '"' : '') + '><td>' + txt + '</td><td class="n">' + conSigno(kg) + '</td><td class="n">' +
+        (r.precioKg == null ? '—' : pesos(Math.round(kg * b.valor / b.kg))) + '</td></tr>';
+    };
+    var h = '';
+    if (!b) {
+      h += '<div class="mes-alerta TOTAL">Ese mes no tiene un conteo de acero cargado: los ajustes salen en kg, sin valor.</div>';
+    } else if (b.origen === 'HOY') {
+      h += '<div class="mes-alerta VIEJO"><strong>Provisional:</strong> todavía no hay conteo de este mes, así que parte de lo que la app dice hoy. Al registrar el conteo se actualiza solo.</div>';
+    }
+    h += '<div class="table-card" style="margin-top:10px;"><div class="table-wrap"><table class="ex-tabla"><thead><tr><th>Inventario de acero</th><th class="n">Kg</th><th class="n">Valor</th></tr></thead><tbody>' +
+      '<tr><td>En planta' + (b ? ' <span class="und">' + (b.origen === 'CONTEO' ? 'conteo del ' : 'app, hoy ') + esc(fechaCorta(b.corte)) + ' · ' + b.bobinas + ' bobinas' +
+        (r.precioKg == null ? '' : ' · $' + fmtNum(r.precioKg, 0) + '/kg') + '</span>' : '') + '</td><td class="n">' + (b ? fmtNum(b.kg, 0) : '—') +
+        '</td><td class="n">' + (b ? pesos(b.valor) : '—') + '</td></tr>' +
+      fila('Producido y no facturado', t.PRODUCIDO_SIN_FACTURAR || 0) +
+      fila('Facturado y no producido', -(t.FACTURADO_SIN_PRODUCIR || 0)) +
+      (otros || t.OTRO_SUMAR ? fila('Otros ajustes', otros) : '') +
+      '<tr class="aj-neto"><td>Inventario neto</td><td class="n">' + (r.netoKg == null ? '—' : fmtNum(r.netoKg, 0)) + '</td><td class="n">' + pesos(r.netoValor) + '</td></tr>' +
+      '</tbody></table></div></div>';
+    var its = r.items || [];
+    h += '<div class="inv-sub">Ajustes por proyecto</div>';
+    if (r.puedeEditar && r.anterior) {
+      h += '<button type="button" class="btn btn-ghost btn-sm" data-aj="copiar" style="margin-bottom:8px;">Traer los ' + r.anterior.ajustes + ' de ' + esc(mesTexto(r.anterior.mes)) + '</button>';
+    }
+    if (!its.length) return h + '<p class="inv-nota">Todavía no hay ajustes en este mes.</p>';
+    return h + '<div class="table-card"><div class="table-wrap"><table class="ex-tabla"><thead><tr><th>Proyecto</th><th class="n">Kg</th><th class="n">Valor</th>' +
+      (r.puedeEditar ? '<th></th>' : '') + '</tr></thead><tbody>' + its.map(function (a) {
+        var tipo = TIPO_AJ[a.tipo] || { txt: a.tipo };
+        return '<tr><td><strong>' + esc(a.concepto) + '</strong>' + (a.cb ? ' <span class="und">CB' + esc(a.cb) + '</span>' : '') +
+          '<div class="und">' + esc(tipo.txt) + (a.nota ? ' · ' + esc(a.nota) : '') + '</div></td>' +
+          '<td class="n">' + conSigno(a.kgFirmado) + '</td><td class="n">' + pesos(a.valor) + '</td>' +
+          (r.puedeEditar ? '<td class="n"><button type="button" class="btn btn-ghost btn-sm" data-aj="editar" data-id="' + esc(a.id) + '">Editar</button> ' +
+            '<button type="button" class="btn btn-ghost btn-sm" data-aj="quitar" data-id="' + esc(a.id) + '">Quitar</button></td>' : '') + '</tr>';
+      }).join('') + '</tbody></table></div></div>';
+  }
+
+  /** "2026-12" → "dic 2026". */
+  function mesTexto(mes) {
+    var p = String(mes || '').split('-');
+    return p.length < 2 ? '' : MESES[parseInt(p[1], 10) - 1] + ' ' + p[0];
+  }
+
+  /** Lo que propone el sistema. `ya`[archivo + tipo] = está entre los ajustes del mes. */
+  function sugeridosHtml(r, ya, puedeEditar) {
+    var h = '<p class="inv-nota">Hasta el ' + esc(fechaCorta(r.corte)) + ': los kg producidos (Programación) contra la parte que cubren las facturas repartidas. ' +
+      'Donde dice <strong>sin facturas</strong>, puede que ya esté facturado y falte conciliarlo: confírmalo antes de agregar.</p>';
+    var its = r.items || [];
+    if (its.length) {
+      h += '<div class="table-card"><div class="table-wrap"><table class="ex-tabla"><thead><tr><th>Proyecto</th><th class="n">Producido</th><th class="n">Facturado</th><th class="n">Kg</th>' +
+        (puedeEditar ? '<th></th>' : '') + '</tr></thead><tbody>' + its.map(function (s, i) {
+          return '<tr' + (s.sinFacturas ? ' class="pr-revisar"' : '') + '><td><a href="proyecto.html?cb=' + encodeURIComponent(s.cb) + '" target="_blank" rel="noopener"><strong>CB' + esc(s.cb) + '</strong></a> ' + esc(s.proyecto) +
+            '<div>' + (s.sinFacturas ? '<span class="pr-aviso">sin facturas</span>' : '') + (s.fechaFin ? '<span class="und">terminó ' + esc(fechaCorta(s.fechaFin)) + '</span>' : '') + '</div></td>' +
+            '<td class="n">' + s.pctProducido + '%</td><td class="n">' + s.pctFacturado + '%</td>' +
+            '<td class="n">' + conSigno(s.tipo === 'PRODUCIDO_SIN_FACTURAR' ? s.kg : -s.kg) + '</td>' +
+            (puedeEditar ? '<td class="n">' + (ya[s.archivo + '|' + s.tipo] ? '<span class="und">agregado</span>'
+              : '<button type="button" class="btn btn-ghost btn-sm" data-sug="' + i + '">Agregar</button>') + '</td>' : '') + '</tr>';
+        }).join('') + '</tbody></table></div></div>';
+    } else h += '<p class="inv-nota">Nada por sugerir.</p>';
+    if (r.viejos) h += '<p class="inv-nota">' + r.viejos + ' proyecto(s) terminados hace más de 90 días y sin facturas no se listan: casi seguro ya se facturaron y falta conciliarlos.</p>';
+    if (r.sinKg) h += '<p class="inv-nota">' + r.sinKg + ' cotización(es) no tienen KG y no se pueden calcular.</p>';
+    return h;
+  }
+
   // ── Cargar inventario del mes (InventarioExcel.gs) ──────────────────────
   var EST_MES = { OK: 'OK', VIEJO: 'Código viejo', PROPUESTO: 'Por confirmar', NUEVO: 'Nuevo' };
   var SECCIONES_MES = ['ACCESORIOS', 'DESPACHO', 'MEMBRANAS', 'REPUESTOS'];
@@ -1111,6 +1247,221 @@
       .finally(function () { btn.disabled = false; });
   }
 
+  // ── El conteo de fin de mes: pantalla ───────────────────────────────────
+  var CT_CLAVE = 'cf_conteo_acero';
+  var _ct = { marcas: {}, extras: [] };   // lo escrito; se guarda en este equipo
+  try { _ct = Object.assign(_ct, JSON.parse(localStorage.getItem(CT_CLAVE) || '{}')); } catch (e) { /* vacío */ }
+  function guardarConteoLocal() {
+    try { localStorage.setItem(CT_CLAVE, JSON.stringify(_ct)); } catch (e) { /* sin espacio: sigue en memoria */ }
+  }
+
+  function imprimirListaConteo() {
+    var b = $('btnAcLista');
+    b.disabled = true; b.textContent = 'Generando…';
+    apiInvAceroListaPdf(token, _acSede)
+      .then(function (r) { descargarBase64(r.base64, r.nombre, 'application/pdf'); })
+      .catch(function (e) { fallo(e); })
+      .finally(function () { b.disabled = false; b.textContent = '🖨 Imprimir lista para contar'; });
+  }
+
+  function abrirConteo() {
+    if (!_acero || _acero.sinCierre) return;
+    $('acConteo').classList.remove('hidden');
+    $('ctExtras').innerHTML = (_ct.extras.length ? _ct.extras : [{}]).map(extraConteoHtml).join('');
+    if (_ct.corte) $('ctCorte').value = _ct.corte;
+    if (_ct.quien) $('ctQuien').value = _ct.quien;
+    pintarConteo();
+    $('acConteo').scrollIntoView({ behavior: 'smooth' });
+  }
+  function extraConteoHtml(x) {
+    return '<div class="ct-extra"><input type="text" data-ctx="codigo" placeholder="Código" value="' + esc(x.codigo || '') + '" aria-label="Código">' +
+      '<input type="text" inputmode="decimal" data-ctx="kg" placeholder="kg" value="' + esc(x.kg || '') + '" aria-label="Kg"></div>';
+  }
+  function pintarConteo() {
+    $('ctLista').innerHTML = conteoFilasHtml(_acero.bobinas, _ct.marcas, $('ctFiltro').value.trim().toLowerCase());
+    pintarResumenConteo();
+  }
+  function pintarResumenConteo() {
+    var r = resumenConteo(_acero.bobinas, _ct.marcas);
+    $('ctResumen').innerHTML = '<strong>' + r.si + '</strong> están · <strong>' + r.no + '</strong> no están · <strong>' + r.faltan + '</strong> sin marcar · ' + fmtNum(r.kg, 0) + ' kg';
+  }
+  function leerExtrasConteo() {
+    _ct.extras = Array.prototype.map.call(document.querySelectorAll('#ctExtras .ct-extra'), function (f) {
+      return { codigo: f.querySelector('[data-ctx="codigo"]').value.trim(), kg: f.querySelector('[data-ctx="kg"]').value.trim() };
+    }).filter(function (x) { return x.codigo || x.kg; });
+  }
+  function cargarConteo() {
+    var caja = $('ctError');
+    caja.classList.add('hidden');
+    leerExtrasConteo();
+    var c = { corte: $('ctCorte').value, quien: $('ctQuien').value.trim(), atrasado: $('ctAtrasado').checked, extras: _ct.extras,
+              lineas: _acero.bobinas.map(function (b) {
+                var m = _ct.marcas[b.fila] || {};
+                return { fila: b.fila, codigo: b.codigo, esta: m.esta || '', kg: m.esta === 'SI' ? (m.kg || '') : '' };
+              }) };
+    var r = resumenConteo(_acero.bobinas, _ct.marcas);
+    var falta = !c.corte ? 'Falta la fecha y hora del conteo.' : !c.quien ? 'Falta quién contó.' : !(r.si + r.no) ? 'No hay ninguna bobina marcada.' : '';
+    if (falta) { caja.textContent = falta; caja.classList.remove('hidden'); return; }
+    if (!window.confirm('¿Cargar el conteo del ' + c.corte.replace('T', ' ') + '?\n' + r.si + ' están, ' + r.no + ' no están' +
+        (r.faltan ? ' y ' + r.faltan + ' SIN MARCAR (quedan sin verificar en este cierre)' : '') +
+        '.\nQueda como el cierre de acero y no se deshace desde aquí.')) return;
+    var btn = $('btnCtCargar');
+    btn.disabled = true;
+    apiInvAceroConteo(token, c)
+      .then(function (res) {
+        _ct = { marcas: {}, extras: [] };
+        guardarConteoLocal();
+        $('acConteo').classList.add('hidden');
+        $('ctListo').innerHTML = '<div class="mes-ok">' + esc(res.mensaje) +
+          (res.noRegistradas.length ? '\n' + esc('Falta registrar como recepción: ' + res.noRegistradas.join(', ')) : '') +
+          (res.avisos.length ? '\n' + esc(res.avisos.join('\n')) : '') + '</div>';
+        _valor = null;   // la valoración parte de este conteo
+        toast('Conteo cargado.', 'success');
+        return cargarAceroVista();
+      })
+      .catch(function (e) {
+        if (e && e.tipo === 'auth') { fallo(e); return; }
+        if (e && e.datos && e.datos.atrasado) $('ctAtrasadoCaja').classList.remove('hidden');
+        caja.textContent = (e && e.message) || 'No se pudo cargar.';
+        caja.classList.remove('hidden');
+      })
+      .finally(function () { btn.disabled = false; });
+  }
+  function enchufarConteo() {
+    $('btnAcLista').addEventListener('click', imprimirListaConteo);
+    if (!puede(session, 'invapr', 'E')) { $('btnAcConteo').remove(); return; }
+    $('btnAcConteo').addEventListener('click', abrirConteo);
+    $('btnCtCerrar').addEventListener('click', function () { $('acConteo').classList.add('hidden'); });
+    $('ctFiltro').addEventListener('input', pintarConteo);
+    $('btnCtCargar').addEventListener('click', cargarConteo);
+    $('btnCtExtra').addEventListener('click', function () { $('ctExtras').insertAdjacentHTML('beforeend', extraConteoHtml({})); });
+    $('ctExtras').addEventListener('input', function () { leerExtrasConteo(); guardarConteoLocal(); });
+    $('ctCorte').addEventListener('change', function () { _ct.corte = this.value; guardarConteoLocal(); });
+    $('ctQuien').addEventListener('change', function () { _ct.quien = this.value; guardarConteoLocal(); });
+    $('btnCtTodas').addEventListener('click', function () {
+      // Las que faltan, no todas: no pisa un NO ya puesto.
+      _acero.bobinas.forEach(function (b) { if (!(_ct.marcas[b.fila] || {}).esta) _ct.marcas[b.fila] = Object.assign({}, _ct.marcas[b.fila], { esta: 'SI' }); });
+      guardarConteoLocal(); pintarConteo();
+    });
+    $('ctLista').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-ct]');
+      if (!b) return;
+      var f = b.getAttribute('data-fila'), v = b.getAttribute('data-ct'), m = _ct.marcas[f] || {};
+      // Tocar otra vez la misma la deja sin marcar. Un NO no lleva kg.
+      if (m.esta === v) delete _ct.marcas[f];
+      else _ct.marcas[f] = { esta: v, kg: v === 'NO' ? '' : (m.kg || '') };
+      guardarConteoLocal(); pintarConteo();
+    });
+    $('ctLista').addEventListener('input', function (e) {
+      var f = e.target.getAttribute('data-ctkg');
+      if (!f) return;
+      // Escribir los kg ya dice que está. Sin repintar la lista: perdería el foco.
+      _ct.marcas[f] = { esta: e.target.value.trim() ? 'SI' : ((_ct.marcas[f] || {}).esta || ''), kg: e.target.value.trim() };
+      var si = document.querySelector('#ctLista [data-ct="SI"][data-fila="' + f + '"]');
+      if (si) si.className = 'ct-bt' + (_ct.marcas[f].esta === 'SI' ? ' on SI' : '');
+      guardarConteoLocal(); pintarResumenConteo();
+    });
+  }
+
+  // ── La valoración: pantalla ─────────────────────────────────────────────
+  var _valor = null, _sug = null, _ajId = '', _ajRef = {};
+  /** El mes que se está cerrando: hasta el 5, el anterior (como en el servidor). */
+  function mesPorDefecto() {
+    var h = hoyBogota().split('-').map(Number);
+    var m = h[2] > 5 ? h[1] : h[1] - 1, a = h[0];
+    if (!m) { m = 12; a--; }
+    return a + '-' + (m < 10 ? '0' : '') + m;
+  }
+  function recibirValor(r) {
+    _valor = r;
+    $('ajCuerpo').innerHTML = valoracionHtml(r);
+    $('ajForm').classList.toggle('hidden', !r.puedeEditar);
+    if (_sug) pintarSugeridos();
+  }
+  function cargarValor() {
+    var mes = $('ajMes').value;
+    _valor = null; _sug = null;
+    $('ajSugeridos').innerHTML = '';
+    limpiarAjuste();
+    if (!mes) return;
+    $('ajCuerpo').innerHTML = '<div class="empty-state"><p>Cargando…</p></div>';
+    apiInvAjustes(token, mes).then(function (r) { if ($('ajMes').value === mes) recibirValor(r); })
+      .catch(function (e) { fallo(e, $('ajCuerpo')); });
+  }
+  function limpiarAjuste() {
+    _ajId = ''; _ajRef = {};
+    ['ajConcepto', 'ajKg', 'ajNota'].forEach(function (i) { $(i).value = ''; });
+    $('ajTipo').value = 'PRODUCIDO_SIN_FACTURAR';
+    $('btnAjGuardar').textContent = 'Agregar';
+    $('btnAjCancelar').classList.add('hidden');
+    $('ajError').classList.add('hidden');
+  }
+  function llenarAjuste(a, id) {
+    _ajId = id; _ajRef = { archivo: a.archivo || '', cb: a.cb || '' };
+    $('ajConcepto').value = a.concepto; $('ajKg').value = String(a.kg).replace('.', ','); $('ajNota').value = a.nota || '';
+    $('ajTipo').value = a.tipo;
+    $('btnAjGuardar').textContent = id ? 'Guardar' : 'Agregar';
+    $('btnAjCancelar').classList.remove('hidden');
+    $('ajForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    $('ajKg').focus();
+  }
+  function guardarAjuste() {
+    var caja = $('ajError'), btn = $('btnAjGuardar');
+    caja.classList.add('hidden');
+    if (!_ajId) _ajId = nuevoClientId();   // si falla la red, el reintento lleva el mismo
+    btn.disabled = true;
+    apiInvAjusteGuardar(token, $('ajMes').value, { id: _ajId, concepto: $('ajConcepto').value, kg: $('ajKg').value, tipo: $('ajTipo').value,
+                                                   nota: $('ajNota').value, archivo: _ajRef.archivo || '', cb: _ajRef.cb || '' })
+      .then(function (r) { limpiarAjuste(); recibirValor(r); toast('Ajuste guardado.', 'success'); })
+      .catch(function (e) {
+        if (e && e.tipo === 'auth') { fallo(e); return; }
+        caja.textContent = (e && e.message) || 'No se pudo guardar.';
+        caja.classList.remove('hidden');
+      })
+      .finally(function () { btn.disabled = false; });
+  }
+  function pintarSugeridos() {
+    var ya = {};
+    ((_valor && _valor.items) || []).forEach(function (a) { if (a.archivo) ya[a.archivo + '|' + a.tipo] = true; });
+    $('ajSugeridos').innerHTML = sugeridosHtml(_sug, ya, !!(_valor && _valor.puedeEditar));
+  }
+  function enchufarValoracion() {
+    $('ajMes').value = mesPorDefecto();
+    $('ajMes').addEventListener('change', cargarValor);
+    $('btnAjGuardar').addEventListener('click', guardarAjuste);
+    $('btnAjCancelar').addEventListener('click', limpiarAjuste);
+    $('btnAjSugerir').addEventListener('click', function () {
+      var b = this, mes = $('ajMes').value;
+      b.disabled = true;
+      $('ajSugeridos').innerHTML = '<p class="inv-nota">Calculando… (lee facturación y producción, tarda unos segundos)</p>';
+      apiInvAjustesSugeridos(token, mes)
+        .then(function (r) { if ($('ajMes').value === mes) { _sug = r; pintarSugeridos(); } })
+        .catch(function (e) { fallo(e, $('ajSugeridos')); })
+        .finally(function () { b.disabled = false; });
+    });
+    $('ajSugeridos').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-sug]');
+      if (!b) return;
+      var s = _sug.items[+b.getAttribute('data-sug')];
+      llenarAjuste({ concepto: s.proyecto || ('CB' + s.cb), archivo: s.archivo, cb: s.cb, kg: s.kg, tipo: s.tipo, nota: '' }, '');
+    });
+    $('ajCuerpo').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-aj]');
+      if (!b) return;
+      var acc = b.getAttribute('data-aj');
+      var a = (_valor.items || []).filter(function (x) { return x.id === b.getAttribute('data-id'); })[0];
+      if (acc === 'editar') { llenarAjuste(a, a.id); return; }
+      if (acc === 'quitar' && !window.confirm('¿Quitar el ajuste de ' + a.concepto + '?')) return;
+      b.disabled = true;
+      (acc === 'copiar' ? apiInvAjustesCopiar(token, $('ajMes').value) : apiInvAjusteAnular(token, a.id))
+        .then(function (r) {
+          recibirValor(r);
+          toast(acc === 'copiar' ? r.copiados + ' ajuste(s) copiados. Revisa cuáles siguen vigentes.' : 'Ajuste quitado.', 'success');
+        })
+        .catch(function (err) { b.disabled = false; fallo(err); });
+    });
+  }
+
   // ── Arranque ───────────────────────────────────────────────────────────
   function mostrarTab(nombre) {
     Array.prototype.forEach.call(document.querySelectorAll('.tab-btn'), function (b) {
@@ -1121,6 +1472,7 @@
     });
     if (nombre === 'existencias' && !_stock) cargarStock();
     if (nombre === 'acero' && !_acero) cargarAceroVista();
+    if (nombre === 'valoracion' && !_valor) cargarValor();
   }
 
   function init() {
@@ -1136,6 +1488,7 @@
     if (opera) {
       $('tabExistencias').classList.remove('hidden');
       $('tabProducido').classList.remove('hidden');
+      $('tabValoracion').classList.remove('hidden');
       // Cargar el mes es el cierre contable: Inventario: aprobar = Editar (lo valida el servidor).
       if (puede(session, 'invapr', 'E')) $('tabMes').classList.remove('hidden');
     }
@@ -1253,6 +1606,9 @@
       var b = e.target.closest('#btnAcOpciones');
       if (b) guardarOpcionesAcero(b);
     });
+
+    enchufarConteo();
+    enchufarValoracion();
 
     $('prCorte').value = hoyBogota();
     $('btnProducido').addEventListener('click', function () {

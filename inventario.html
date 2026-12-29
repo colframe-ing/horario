@@ -51,6 +51,15 @@
                background: #fff; border-top: 2px solid var(--cf-gray-mid); box-shadow: 0 -4px 12px rgba(0,0,0,0.08);
                padding: 10px 12px; margin-top: 12px; border-radius: 10px 10px 0 0; }
     .ac-lote strong { margin-right: auto; }
+    /* El conteo de fin de mes (29-dic): una fila por bobina, en el orden del papel. */
+    .ct-fila { display: grid; grid-template-columns: minmax(0, 1fr) 48px 48px 84px; gap: 6px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--cf-gray-mid); }
+    .ct-fila input { width: 100%; padding: 8px; text-align: right; }
+    .ct-cod { overflow-wrap: anywhere; }
+    .ct-bt { height: 40px; border: 1.5px solid var(--cf-gray-mid); border-radius: 8px; background: #fff; font-family: inherit; font-weight: 800; font-size: 0.8rem; color: var(--cf-gray-text); cursor: pointer; }
+    .ct-bt.on.SI { background: #16A34A; border-color: #16A34A; color: #fff; }
+    .ct-bt.on.NO { background: #DC2626; border-color: #DC2626; color: #fff; }
+    .ct-extra { display: grid; grid-template-columns: 1fr 110px; gap: 6px; margin-bottom: 6px; max-width: 420px; }
+    .aj-neto td { font-weight: 800; border-top: 2px solid var(--cf-dark); }
     /* Una bobina (25-nov): código, calibre, grado, galvanizado, kg, $/kg. */
     .rec-bobina { display: grid; grid-template-columns: minmax(110px, 1.4fr) repeat(4, minmax(70px, 1fr)) minmax(80px, 1fr) minmax(80px, 1fr) auto; gap: 8px; align-items: end; padding: 10px 0; border-bottom: 1px solid var(--cf-gray-mid); }
     .rec-bobina:last-child { border-bottom: none; }
@@ -162,6 +171,7 @@
     <button class="tab-btn" data-tab="acero" role="tab">Acero</button>
     <button class="tab-btn hidden" data-tab="existencias" id="tabExistencias" role="tab">Existencias</button>
     <button class="tab-btn hidden" data-tab="producido" id="tabProducido" role="tab">Producido sin remisión</button>
+    <button class="tab-btn hidden" data-tab="valoracion" id="tabValoracion" role="tab">Valoración del acero</button>
     <button class="tab-btn hidden" data-tab="mes" id="tabMes" role="tab">Cargar inventario del mes</button>
   </div>
 
@@ -245,6 +255,37 @@
         <input type="search" id="acFiltro" placeholder="Buscar código, calibre, proveedor o factura" style="flex:1;min-width:180px;">
         <button id="btnRefrescarAc" class="btn btn-ghost btn-sm">🔄 Actualizar</button>
       </div>
+      <!-- El conteo de fin de mes (29-dic): la lista en papel y, después, el resultado aquí. -->
+      <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+        <button id="btnAcLista" class="btn btn-ghost btn-sm">🖨 Imprimir lista para contar</button>
+        <button id="btnAcConteo" class="btn btn-ghost btn-sm">Registrar conteo</button>
+      </div>
+      <div id="ctListo"></div>
+      <div id="acConteo" class="inv-card hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <div class="inv-sub" style="margin-top:0;">Registrar el conteo de acero</div>
+          <button id="btnCtCerrar" class="btn btn-ghost btn-sm">Cerrar</button>
+        </div>
+        <p class="inv-nota" style="margin-top:0;">En el mismo orden de la lista impresa. Si está entera, basta con SÍ; si ya se usó una parte, escribe los kg que quedan. Lo que marcas se guarda en este equipo hasta que lo cargues.</p>
+        <div class="inv-grid">
+          <div class="form-group"><label for="ctCorte">Fecha y hora del conteo</label><input type="datetime-local" id="ctCorte"></div>
+          <div class="form-group"><label for="ctQuien">Quién contó</label><input type="text" id="ctQuien" maxlength="120" autocomplete="off"></div>
+        </div>
+        <label class="inv-nota hidden" id="ctAtrasadoCaja" style="display:flex;gap:6px;align-items:center;margin-top:8px;">
+          <input type="checkbox" id="ctAtrasado"> El conteo de verdad fue ese día (tiene más de una semana)
+        </label>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap;">
+          <input type="search" id="ctFiltro" placeholder="Buscar código" style="flex:1;min-width:160px;" aria-label="Buscar en el conteo">
+          <button id="btnCtTodas" class="btn btn-ghost btn-sm">Marcar SÍ las que faltan</button>
+        </div>
+        <div id="ctLista"></div>
+        <div class="inv-sub">Están en planta y no aparecen en la lista</div>
+        <div id="ctExtras"></div>
+        <button id="btnCtExtra" class="btn btn-ghost btn-sm">+ Otra</button>
+        <p id="ctResumen" class="inv-nota" style="margin-top:14px;"></p>
+        <div id="ctError" class="inv-error hidden"></div>
+        <div class="inv-acciones"><button id="btnCtCargar" class="btn btn-primary">Cargar el conteo</button></div>
+      </div>
       <div id="acCorregir" class="inv-card hidden"></div>
       <div id="acCuerpo"><div class="empty-state"><p>Cargando…</p></div></div>
       <div id="acOpciones"></div>
@@ -270,6 +311,37 @@
         <button id="btnProducido" class="btn btn-ghost btn-sm">Calcular</button>
       </div>
       <div id="prCuerpo"><div class="empty-state"><p>Elige el corte (por defecto hoy) y toca Calcular.</p></div></div>
+    </section>
+
+    <!-- ══ VALORACIÓN DEL ACERO (29-dic): la hoja Valoración del Excel ══ -->
+    <section class="tab-panel" id="panel-valoracion">
+      <div class="form-group" style="max-width:220px;">
+        <label for="ajMes">Mes</label>
+        <input type="month" id="ajMes">
+      </div>
+      <div id="ajCuerpo"></div>
+      <div id="ajForm" class="inv-card hidden" style="margin-top:14px;">
+        <div class="inv-sub" style="margin-top:0;">Agregar un ajuste</div>
+        <div class="inv-grid">
+          <div class="form-group"><label for="ajConcepto">Proyecto o concepto</label><input type="text" id="ajConcepto" maxlength="160" autocomplete="off"></div>
+          <div class="form-group"><label for="ajTipo">Qué pasó</label>
+            <select id="ajTipo">
+              <option value="PRODUCIDO_SIN_FACTURAR">Producido sin facturar (suma)</option>
+              <option value="FACTURADO_SIN_PRODUCIR">Facturado sin producir (resta)</option>
+              <option value="OTRO_SUMAR">Otro: sumar</option>
+              <option value="OTRO_RESTAR">Otro: restar</option>
+            </select></div>
+          <div class="form-group"><label for="ajKg">Kg (sin signo)</label><input type="text" inputmode="decimal" id="ajKg" autocomplete="off"></div>
+          <div class="form-group"><label for="ajNota">Nota (opcional)</label><input type="text" id="ajNota" maxlength="300" autocomplete="off"></div>
+        </div>
+        <div id="ajError" class="inv-error hidden"></div>
+        <div class="inv-acciones">
+          <button id="btnAjCancelar" class="btn btn-ghost btn-sm hidden">Cancelar</button>
+          <button id="btnAjGuardar" class="btn btn-primary">Agregar</button>
+        </div>
+      </div>
+      <button id="btnAjSugerir" class="btn btn-ghost btn-sm" style="margin-top:14px;">Ver lo que sugiere el sistema</button>
+      <div id="ajSugeridos" style="margin-top:10px;"></div>
     </section>
 
     <!-- ══ CARGAR INVENTARIO DEL MES (solo Dirección) ═════════ -->

@@ -579,6 +579,30 @@ async function apiInvAceroOpciones(token, opciones) {
 async function apiInvBobinaMarcar(token, codigo, estado, kg) {
   return apiCall('inv_bobina_marcar', { token, codigo, estado, kg: kg == null ? '' : kg });
 }
+// 29-dic: el conteo de fin de mes y los ajustes de la valoración del acero.
+async function apiInvAceroListaPdf(token, sede) {
+  return apiCall('inv_acero_lista_pdf', { token, sede: sede || '' });
+}
+/** c = { corte, quien, atrasado, lineas: [{ fila, codigo, esta, kg }], extras: [{ codigo, kg }] } */
+async function apiInvAceroConteo(token, c) {
+  return apiCall('inv_acero_conteo', { token, ...c });
+}
+async function apiInvAjustes(token, mes) {
+  return apiCall('inv_ajustes', { token, mes });
+}
+async function apiInvAjustesSugeridos(token, mes) {
+  return apiCall('inv_ajustes_sugeridos', { token, mes });
+}
+/** a = { id, concepto, archivo, cb, kg, tipo, nota }; el id lo pone la pantalla (un reintento no duplica). */
+async function apiInvAjusteGuardar(token, mes, a) {
+  return apiCall('inv_ajuste_guardar', { token, mes, ...a });
+}
+async function apiInvAjusteAnular(token, id) {
+  return apiCall('inv_ajuste_anular', { token, id });
+}
+async function apiInvAjustesCopiar(token, mes) {
+  return apiCall('inv_ajustes_copiar', { token, mes });
+}
 async function apiInvProducidoSinRemision(token, corte) {
   return apiCall('inv_producido_sin_remision', { token, corte: corte || '' });
 }
