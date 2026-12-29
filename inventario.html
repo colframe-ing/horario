@@ -58,6 +58,16 @@
     .ct-bt { height: 40px; border: 1.5px solid var(--cf-gray-mid); border-radius: 8px; background: #fff; font-family: inherit; font-weight: 800; font-size: 0.8rem; color: var(--cf-gray-text); cursor: pointer; }
     .ct-bt.on.SI { background: #16A34A; border-color: #16A34A; color: #fff; }
     .ct-bt.on.NO { background: #DC2626; border-color: #DC2626; color: #fff; }
+    .qr-caja { margin-top: 10px; padding: 12px; border: 1.5px solid var(--cf-gray-mid); border-radius: 12px; }
+    .qr-caja video { width: 100%; max-width: 420px; max-height: 46vh; object-fit: cover; border-radius: 10px; background: #000; }
+    .qr-res { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: #FEF3C7; color: #78350F; overflow-wrap: anywhere; }
+    .qr-res.ok { background: #DCFCE7; color: #14532D; }
+    .qr-res.ya { background: var(--cf-gray-light, #F3F4F6); color: #374151; }
+    .qr-kg { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 0.85rem; }
+    .qr-kg input { width: 110px; padding: 8px; text-align: right; }
+    .pg-bob { margin-bottom: 8px; padding: 10px 12px; border: 1.5px solid #F59E0B; border-radius: 10px; }
+    .pg-op { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; font-size: 0.88rem; }
+    .pg-ojo { display: block; color: #B45309; font-weight: 700; }
     .ct-extra { display: grid; grid-template-columns: 1fr 110px; gap: 6px; margin-bottom: 6px; max-width: 420px; }
     .aj-neto td { font-weight: 800; border-top: 2px solid var(--cf-dark); }
     /* Una bobina (25-nov): código, calibre, grado, galvanizado, kg, $/kg. */
@@ -274,15 +284,33 @@
         <label class="inv-nota hidden" id="ctAtrasadoCaja" style="display:flex;gap:6px;align-items:center;margin-top:8px;">
           <input type="checkbox" id="ctAtrasado"> El conteo de verdad fue ese día (tiene más de una semana)
         </label>
+        <!-- Escanear los QR (29-dic): cámara, cámara del teléfono, pistola o a mano. -->
+        <button id="btnCtQr" class="btn btn-primary btn-sm" style="margin-top:12px;">📷 Escanear los QR</button>
+        <div id="ctQr" class="qr-caja hidden">
+          <p class="inv-nota" id="qrNota" style="margin:0 0 8px;"></p>
+          <video id="qrVideo" class="hidden" playsinline muted></video>
+          <div id="qrResultado" aria-live="polite"></div>
+          <form id="qrForm" style="display:flex;gap:8px;margin-top:8px;">
+            <input type="text" id="qrCodigo" placeholder="Código, si no lee" autocomplete="off" autocapitalize="characters" style="flex:1;min-width:0;" aria-label="Código de la bobina">
+            <button class="btn btn-ghost btn-sm">Marcar</button>
+          </form>
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+            <button type="button" id="btnQrCamara" class="btn btn-ghost btn-sm">📷 Prender la cámara</button>
+            <button type="button" id="btnQrCerrar" class="btn btn-ghost btn-sm">Terminar de escanear</button>
+          </div>
+        </div>
         <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap;">
           <input type="search" id="ctFiltro" placeholder="Buscar código" style="flex:1;min-width:160px;" aria-label="Buscar en el conteo">
           <button id="btnCtTodas" class="btn btn-ghost btn-sm">Marcar SÍ las que faltan</button>
+          <button id="btnCtNoFaltan" class="btn btn-ghost btn-sm">Marcar NO las que faltan</button>
+          <label class="inv-nota" style="display:flex;gap:6px;align-items:center;margin:0;"><input type="checkbox" id="ctSoloFaltan"> Ver solo las que faltan</label>
         </div>
         <div id="ctLista"></div>
         <div class="inv-sub">Están en planta y no aparecen en la lista</div>
         <div id="ctExtras"></div>
         <button id="btnCtExtra" class="btn btn-ghost btn-sm">+ Otra</button>
         <p id="ctResumen" class="inv-nota" style="margin-top:14px;"></p>
+        <div id="ctPreguntas"></div>
         <div id="ctError" class="inv-error hidden"></div>
         <div class="inv-acciones"><button id="btnCtCargar" class="btn btn-primary">Cargar el conteo</button></div>
       </div>

@@ -308,6 +308,49 @@
   }
 
   /**
+   * El calibre comercial de una bobina para filtrar (29-dic): '18', '20', '22'
+   * u 'otro'. Lo escrito en milímetros cae en el rango de su calibre, partiendo
+   * por la mitad entre los nominales (22 = 0,75 · 20 = 0,95 · 18 = 1,15 mm).
+   * Un 16 o un 19 es 'otro': no se disfraza de 18.
+   */
+  function calibreComercial(v) {
+    var n = parseFloat(String(v == null ? '' : v).replace(',', '.'));
+    if (n === 18 || n === 20 || n === 22) return String(n);
+    if (n >= 0.65 && n < 0.85) return '22';
+    if (n >= 0.85 && n < 1.05) return '20';
+    if (n >= 1.05 && n < 1.35) return '18';
+    return 'otro';
+  }
+  function claveProveedor(v) { return String(v == null ? '' : v).trim().replace(/\s+/g, ' ').toUpperCase(); }
+  function pasaFiltrosAcero(b, q) {
+    return (!q.calibre || calibreComercial(b.calibre) === q.calibre) &&
+      (!q.grado || String(b.grado) === q.grado) &&
+      (!q.proveedor || claveProveedor(b.proveedor) === q.proveedor);
+  }
+  /** Los tres desplegables: solo lo que hay en las bobinas, más lo ya elegido. */
+  function filtrosAceroHtml(bobinas, q) {
+    var hay = { calibre: {}, grado: {}, proveedor: {} };
+    bobinas.forEach(function (b) {
+      hay.calibre[calibreComercial(b.calibre)] = true;
+      if (String(b.grado == null ? '' : b.grado)) hay.grado[String(b.grado)] = true;
+      if (claveProveedor(b.proveedor)) hay.proveedor[claveProveedor(b.proveedor)] = true;
+    });
+    ['18', '20', '22'].forEach(function (c) { hay.calibre[c] = true; });
+    var sel = function (campo, todos, texto) {
+      if (q[campo]) hay[campo][q[campo]] = true;
+      return '<select data-acfil="' + campo + '" aria-label="Filtrar por ' + campo + '" style="flex:1;min-width:130px;">' +
+        '<option value="">' + todos + '</option>' + Object.keys(hay[campo]).sort().map(function (v) {
+          return '<option value="' + esc(v) + '"' + (q[campo] === v ? ' selected' : '') + '>' + esc(texto(v)) + '</option>';
+        }).join('') + '</select>';
+    };
+    return '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">' +
+      sel('calibre', 'Todos los calibres', function (v) { return v === 'otro' ? 'Otros calibres' : 'Calibre ' + v; }) +
+      sel('grado', 'Todos los grados', function (v) { return 'Grado ' + v; }) +
+      sel('proveedor', 'Todos los proveedores', function (v) { return v; }) +
+      (q.calibre || q.grado || q.proveedor ? '<button type="button" class="btn btn-ghost btn-sm" data-acfilno="1">Quitar filtros</button>' : '') + '</div>';
+  }
+
+  /**
    * La pestaña Acero (25-nov): el acero que hay HOY —lo verificado en el último
    * corte, más lo que entró, menos lo que se marcó consumido—, por calibre ×
    * grado × galvanizado y bobina por bobina, con los botones para marcarlas.
@@ -319,8 +362,9 @@
    * previa del Excel de acero (Cargar inventario del mes), y en un mismo
    * bloque la última declaración gana (lo vigila sin_funciones_repetidas.test).
    */
-  function aceroVistaHtml(a, f, sedeFiltro, sel) {
+  function aceroVistaHtml(a, f, sedeFiltro, sel, filtros) {
     sel = sel || {};   // las seleccionadas (18-dic): código → true
+    filtros = filtros || {};   // { calibre, grado, proveedor } (29-dic)
     if (!a) return '<div class="empty-state"><p>Cargando el acero…</p></div>';
     if (a.sinCierre) return '<div class="empty-state"><p>Todavía no hay ninguna verificación de acero cargada.</p></div>';
     var kg = function (n) { return fmtNum(n, 0) + ' <span class="und">kg</span>'; };
@@ -366,14 +410,18 @@
         }).join('') + '</div>';
     }
     var todas = (a.bobinas || []).filter(function (b) { return !sede || b.sede === sede; });
+    var hayFiltro = !!(f || filtros.calibre || filtros.grado || filtros.proveedor);
+    h += filtrosAceroHtml(todas, filtros);
     var bs = todas.filter(function (b) {
+      if (!pasaFiltrosAcero(b, filtros)) return false;
       if (!f) return true;
       return [b.codigo, b.calibre, b.grado, b.galvanizado, b.proveedor, b.factura, b.sede, b.ancho == null ? '' : b.ancho + ' mm'].join(' ').toLowerCase().indexOf(f) > -1;
     });
     var otrasSedes = function (b) { return (a.sedesActivas || []).filter(function (s) { return s !== b.sede; }); };
-    h += '<div class="inv-sub">Bobinas en planta' + (sede ? ' en ' + esc(sedeCorta(sede)) : '') + (f ? ' (' + bs.length + ' de ' + todas.length + ')' : '') + '</div>' +
+    h += '<div class="inv-sub">Bobinas en planta' + (sede ? ' en ' + esc(sedeCorta(sede)) : '') + (hayFiltro ? ' (' + bs.length + ' de ' + todas.length + ' · ' +
+      fmtNum(bs.reduce(function (s, b) { return s + (Number(b.kg) || 0); }, 0), 0) + ' kg)' : '') + '</div>' +
       '<p class="inv-nota" style="margin-top:0;">Al desmontar una a medio usar: <strong>Parcial</strong> y los kg que le quedan (sale su sticker nuevo). Al terminarla: <strong>Consumida</strong>.</p>';
-    if (!bs.length) return h + '<div class="empty-state"><p>' + (f ? 'Ninguna bobina coincide con la búsqueda.' : 'No hay bobinas en planta.') + '</p></div>';
+    if (!bs.length) return h + '<div class="empty-state"><p>' + (hayFiltro ? 'Ninguna bobina coincide con la búsqueda y los filtros.' : 'No hay bobinas en planta.') + '</p></div>';
     // Varias a la vez (18-dic): la casilla de cada tarjeta, y marcar todas las que se ven.
     var nSel = bs.filter(function (b) { return sel[b.codigo]; }).length;
     h += '<div class="ac-selbar-top"><button type="button" class="btn btn-ghost btn-sm" data-acselvis="' + (nSel === bs.length ? '0' : '1') + '">' +
@@ -482,15 +530,99 @@
     return r;
   }
 
+  /** Las que se marcaron SÍ y ya no salen en la lista (les dieron de baja y se recargó): el servidor pregunta por ellas. */
+  function marcasSinLista(bobinas, marcas) {
+    var hay = {};
+    (bobinas || []).forEach(function (b) { hay[b.fila] = true; });
+    return Object.keys(marcas).filter(function (f) { return !hay[f] && marcas[f].esta === 'SI'; })
+      .map(function (f) { return { fila: +f, codigo: '', esta: 'SI', kg: marcas[f].kg || '' }; });
+  }
+
   /** "1.200" es mil doscientos (igual que el servidor). NaN si está vacío o no es número. */
   function kgEscrito(v) {
     var s = String(v == null ? '' : v).trim();
     return numero(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s) ? s.replace(/\./g, '') : s);
   }
 
-  function conteoFilasHtml(bobinas, marcas, filtro) {
+  /**
+   * El código de bobina que trae un QR leído: el enlace del sticker
+   * (`…/b.html?CODIGO`), el de la app (`?bobina=CODIGO`) o el código solo —una
+   * pistola lectora o escrito a mano—. '' si no es de una bobina (misma regla
+   * que b.html).
+   */
+  function codigoDeQR(texto) {
+    var t = String(texto || '').trim(), m, c;
+    if (/^https?:/i.test(t)) {
+      m = t.match(/\/b\.html\?([^&#]+)/i) || t.match(/\/inventario\.html\?(?:[^#]*&)?bobina=([^&#]+)/i);
+      if (!m) return '';
+      t = m[1];
+      try { t = decodeURIComponent(t); } catch (e) { return ''; }
+    }
+    c = t.trim().toUpperCase();
+    return c.length <= 40 && /^[A-Z0-9][A-Z0-9 ._\/-]*$/.test(c) ? c : '';
+  }
+
+  /**
+   * Qué hace una lectura sobre el conteo `ct` = { marcas, extras }. Lo cambia y
+   * devuelve { tipo, fila }: MARCADA · YA (ya estaba en SÍ) · ERA_NO (decía NO) ·
+   * REPETIDA (el código está varias veces: se marca a mano, no se adivina) ·
+   * EXTRA (no está en la lista) · EXTRA_YA.
+   */
+  function aplicarLectura(codigo, bobinas, ct) {
+    var cod = String(codigo).toUpperCase();
+    var xs = (bobinas || []).filter(function (b) { return String(b.codigo).trim().toUpperCase() === cod; });
+    if (xs.length > 1) return { tipo: 'REPETIDA' };
+    if (xs.length) {
+      var f = xs[0].fila, m = ct.marcas[f] || {};
+      if (m.esta === 'SI') return { tipo: 'YA', fila: f };
+      ct.marcas[f] = { esta: 'SI', kg: m.kg || '' };
+      return { tipo: m.esta === 'NO' ? 'ERA_NO' : 'MARCADA', fila: f };
+    }
+    if (ct.extras.some(function (x) { return String(x.codigo || '').trim().toUpperCase() === cod; })) return { tipo: 'EXTRA_YA' };
+    ct.extras.push({ codigo: cod, kg: '' });
+    return { tipo: 'EXTRA' };
+  }
+
+  /** Lo que se ve al leer una: qué pasó y, si está en la lista, sus kg para corregirlos ahí mismo. */
+  function lecturaHtml(codigo, r, bobinas, ct) {
+    var txt = { MARCADA: 'está. Marcada SÍ.', YA: 'ya estaba marcada.', ERA_NO: 'estaba en NO; la pasé a SÍ.',
+                REPETIDA: 'está varias veces en la lista: márcala abajo a mano.',
+                EXTRA: 'no está en la lista. La agregué en "Están en planta y no aparecen".',
+                EXTRA_YA: 'ya la habías agregado aparte.' }[r.tipo];
+    var bien = r.tipo === 'MARCADA' || r.tipo === 'ERA_NO';
+    var h = '<div class="qr-res ' + (bien ? 'ok' : r.tipo === 'YA' || r.tipo === 'EXTRA_YA' ? 'ya' : 'ojo') + '"><strong>' + esc(codigo) + '</strong> ' + esc(txt);
+    var b = r.fila == null ? null : (bobinas || []).filter(function (x) { return x.fila === r.fila; })[0];
+    if (b) {
+      h += '<div class="und">Cal ' + esc(b.calibre) + ' · G' + esc(b.grado) + ' · ' + esc(b.galvanizado) + (b.ancho == null ? '' : ' · ' + esc(b.ancho) + ' mm') +
+        ' · ' + esc(b.proveedor) + '</div><label class="qr-kg">Kg que quedan <input type="text" inputmode="decimal" data-qrkg="' + esc(b.fila) + '" value="' +
+        esc((ct.marcas[b.fila] || {}).kg || '') + '" placeholder="' + esc(Math.round(b.kg)) + '"></label>';
+    }
+    return h + '</div>';
+  }
+
+  /** Las que aparecieron y están dadas de baja (o repetidas): decidir una por una. `dec`[clave] = { fila, kg }. */
+  function preguntasHtml(preguntas, dec) {
+    return '<div class="inv-sub">Falta decidir ' + preguntas.length + ' bobina' + (preguntas.length === 1 ? '' : 's') + '</div>' + preguntas.map(function (q, i) {
+      var d = dec[q.clave] || {};
+      var op = function (valor, texto) {
+        return '<label class="pg-op"><input type="radio" name="pg' + i + '" data-pg="' + i + '" value="' + esc(valor) + '"' + (d.fila != null && +d.fila === +valor ? ' checked' : '') + '> <span>' + texto + '</span></label>';
+      };
+      return '<div class="pg-bob"><strong>' + esc(q.codigo) + '</strong>' + q.opciones.map(function (o) {
+        var que = o.enStock ? 'Es esta' : 'Sí está: devolverla a "En stock"';
+        return op(o.fila, '<strong>' + que + '</strong><span class="und"> Cal ' + esc(o.calibre) + ' · G' + esc(o.grado) + ' · ' + esc(o.galvanizado) + ' · ' + esc(o.proveedor) +
+          ' · entró con ' + fmtNum(o.pesoKg, 0) + ' kg' + (o.ingreso ? ' el ' + esc(fechaCorta(o.ingreso)) : '') +
+          (o.enStock ? '' : '. ' + esc(o.estado) + (o.desde ? ' desde el ' + esc(fechaCorta(o.desde)) + ' ' + esc(o.desde.substring(11, 16)) : ', sin fecha (venía del Excel)') +
+            (o.por ? ', por ' + esc(o.por) : '')) + '</span>' +
+          (o.despuesDelConteo ? '<span class="pg-ojo">Le dieron de baja DESPUÉS del conteo. Si se gastó de verdad, no la devuelvas.</span>' : ''));
+      }).join('') + op(0, 'No contarla') +
+        '<label class="qr-kg">Kg que tiene <input type="text" inputmode="decimal" data-pgkg="' + i + '" value="' + esc(d.kg != null ? d.kg : q.kg) + '"></label></div>';
+    }).join('') + '<p class="inv-nota">Decide y toca otra vez <strong>Cargar el conteo</strong>.</p>';
+  }
+
+  function conteoFilasHtml(bobinas, marcas, filtro, soloFaltan) {
     var grupo = null;
     return (bobinas || []).slice().sort(ordenConteo).filter(function (b) {
+      if (soloFaltan && (marcas[b.fila] || {}).esta) return false;
       return !filtro || [b.codigo, b.proveedor, b.sede, b.ancho].join(' ').toLowerCase().indexOf(filtro) > -1;
     }).map(function (b) {
       var m = marcas[b.fila] || {};
@@ -506,7 +638,7 @@
         (b.estado === 'Parcial' ? ' (parcial)' : '') + '</div></div>' + bt('SI', 'SÍ') + bt('NO', 'NO') +
         '<input type="text" inputmode="decimal" data-ctkg="' + esc(b.fila) + '" value="' + esc(m.kg == null ? '' : m.kg) + '" placeholder="' + esc(Math.round(b.kg)) +
         '" aria-label="Kg actuales de ' + esc(b.codigo) + '"' + (m.esta === 'NO' ? ' disabled' : '') + '></div>';
-    }).join('') || '<p class="inv-nota">Ninguna bobina coincide con la búsqueda.</p>';
+    }).join('') || '<p class="inv-nota">' + (soloFaltan && !filtro ? 'No falta ninguna por marcar.' : 'Ninguna bobina coincide con la búsqueda.') + '</p>';
   }
 
   // ── La valoración del acero: ajustes por proyecto (29-dic) ──────────────
@@ -945,8 +1077,9 @@
 
   // ── Acero (25-nov) ─────────────────────────────────────────────────────
   var _acSede = '';   // la sede elegida en la pestaña Acero ('' = todas)
+  var _acFil = {};    // { calibre, grado, proveedor }: los desplegables (29-dic)
   function pintarAceroVista() {
-    if (_acero) $('acCuerpo').innerHTML = aceroVistaHtml(_acero, $('acFiltro').value.trim().toLowerCase(), _acSede, _acSel);
+    if (_acero) $('acCuerpo').innerHTML = aceroVistaHtml(_acero, $('acFiltro').value.trim().toLowerCase(), _acSede, _acSel, _acFil);
   }
   /** Pasar una bobina a otra sede. Con una sola sede posible, confirmar; con varias, el número. */
   function trasladarBobina(btn) {
@@ -978,6 +1111,7 @@
       Object.keys(_acSel).forEach(function (c) { if (!hay[c]) delete _acSel[c]; });
       pintarAceroVista();
       pintarOpcionesAcero();
+      lecturaDeEnlace();
     }).catch(function (e) { fallo(e, $('acCuerpo')); });
   }
 
@@ -1278,7 +1412,7 @@
       '<input type="text" inputmode="decimal" data-ctx="kg" placeholder="kg" value="' + esc(x.kg || '') + '" aria-label="Kg"></div>';
   }
   function pintarConteo() {
-    $('ctLista').innerHTML = conteoFilasHtml(_acero.bobinas, _ct.marcas, $('ctFiltro').value.trim().toLowerCase());
+    $('ctLista').innerHTML = conteoFilasHtml(_acero.bobinas, _ct.marcas, $('ctFiltro').value.trim().toLowerCase(), $('ctSoloFaltan').checked);
     pintarResumenConteo();
   }
   function pintarResumenConteo() {
@@ -1295,12 +1429,15 @@
     caja.classList.add('hidden');
     leerExtrasConteo();
     var c = { corte: $('ctCorte').value, quien: $('ctQuien').value.trim(), atrasado: $('ctAtrasado').checked, extras: _ct.extras,
+              decisiones: leerDecisiones(),
               lineas: _acero.bobinas.map(function (b) {
                 var m = _ct.marcas[b.fila] || {};
                 return { fila: b.fila, codigo: b.codigo, esta: m.esta || '', kg: m.esta === 'SI' ? (m.kg || '') : '' };
-              }) };
+              }).concat(marcasSinLista(_acero.bobinas, _ct.marcas)) };
     var r = resumenConteo(_acero.bobinas, _ct.marcas);
     var falta = !c.corte ? 'Falta la fecha y hora del conteo.' : !c.quien ? 'Falta quién contó.' : !(r.si + r.no) ? 'No hay ninguna bobina marcada.' : '';
+    var sinDecidir = _preg.filter(function (q) { return !_dec[q.clave]; }).length;
+    if (!falta && sinDecidir) falta = 'Falta decidir qué hacer con ' + sinDecidir + ' bobina(s).';
     if (falta) { caja.textContent = falta; caja.classList.remove('hidden'); return; }
     if (!window.confirm('¿Cargar el conteo del ' + c.corte.replace('T', ' ') + '?\n' + r.si + ' están, ' + r.no + ' no están' +
         (r.faltan ? ' y ' + r.faltan + ' SIN MARCAR (quedan sin verificar en este cierre)' : '') +
@@ -1311,6 +1448,8 @@
       .then(function (res) {
         _ct = { marcas: {}, extras: [] };
         guardarConteoLocal();
+        ponerPreguntas([]);
+        cerrarEscaner();
         $('acConteo').classList.add('hidden');
         $('ctListo').innerHTML = '<div class="mes-ok">' + esc(res.mensaje) +
           (res.noRegistradas.length ? '\n' + esc('Falta registrar como recepción: ' + res.noRegistradas.join(', ')) : '') +
@@ -1322,16 +1461,138 @@
       .catch(function (e) {
         if (e && e.tipo === 'auth') { fallo(e); return; }
         if (e && e.datos && e.datos.atrasado) $('ctAtrasadoCaja').classList.remove('hidden');
+        if (e && e.datos && e.datos.preguntas) { ponerPreguntas(e.datos.preguntas); $('ctPreguntas').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
         caja.textContent = (e && e.message) || 'No se pudo cargar.';
         caja.classList.remove('hidden');
       })
       .finally(function () { btn.disabled = false; });
   }
+  // Las dadas de baja que aparecieron: lo que preguntó el servidor y lo decidido.
+  var _preg = [], _dec = {};
+  function ponerPreguntas(ps) {
+    _preg = ps || [];
+    // Lo ya decidido sigue valiendo si el servidor vuelve a preguntar por otra.
+    $('ctPreguntas').innerHTML = _preg.length ? preguntasHtml(_preg, _dec) : '';
+    if (!_preg.length) _dec = {};
+  }
+  function leerDecisiones() {
+    _preg.forEach(function (q, i) {
+      var r = document.querySelector('[data-pg="' + i + '"]:checked'), k = document.querySelector('[data-pgkg="' + i + '"]');
+      if (r) _dec[q.clave] = { fila: +r.value, kg: k ? k.value.trim() : '' };
+    });
+    return Object.keys(_dec).map(function (c) { return { clave: c, fila: _dec[c].fila, kg: _dec[c].kg }; });
+  }
+
+  // ── Contar escaneando los QR (29-dic) ───────────────────────────────────
+  // La cámara dentro de la app usa el lector del navegador (Chrome de Android).
+  // Donde no existe (iPhone), se escanea con la cámara del teléfono: el enlace
+  // del sticker abre la app y, si hay un conteo escaneando, la marca
+  // (`lecturaDeEnlace`). Una pistola lectora escribe en la casilla y da Enter.
+  var _cam = { stream: null, timer: null, ultimo: '', ts: 0 };
+  function registrarLectura(texto) {
+    var cod = codigoDeQR(texto);
+    if (!cod) { $('qrResultado').innerHTML = '<div class="qr-res ojo">Ese código no es de una bobina de COLFRAME.</div>'; return; }
+    leerExtrasConteo();
+    var r = aplicarLectura(cod, _acero.bobinas, _ct);
+    guardarConteoLocal();
+    $('qrResultado').innerHTML = lecturaHtml(cod, r, _acero.bobinas, _ct);
+    if (r.tipo === 'EXTRA') $('ctExtras').innerHTML = _ct.extras.map(extraConteoHtml).join('');
+    if (r.tipo === 'REPETIDA') { $('ctFiltro').value = cod; $('ctSoloFaltan').checked = false; }
+    if (navigator.vibrate) navigator.vibrate(r.tipo === 'MARCADA' ? 80 : [80, 60, 80]);
+    pintarConteo();
+  }
+  function pararCamara() {
+    clearTimeout(_cam.timer);
+    if (_cam.stream) _cam.stream.getTracks().forEach(function (t) { t.stop(); });
+    _cam = { stream: null, timer: null, ultimo: '', ts: 0 };
+    $('qrVideo').classList.add('hidden');
+    $('btnQrCamara').textContent = '📷 Prender la cámara';
+  }
+  function cerrarEscaner() {
+    pararCamara();
+    if (_ct.escaneando) { delete _ct.escaneando; guardarConteoLocal(); }
+    $('ctQr').classList.add('hidden');
+    $('qrResultado').innerHTML = '';
+  }
+  function abrirEscaner() {
+    _ct.escaneando = true; guardarConteoLocal();
+    $('ctQr').classList.remove('hidden');
+    var hay = 'BarcodeDetector' in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
+    $('btnQrCamara').classList.toggle('hidden', !hay);
+    $('qrNota').textContent = hay ? 'Apunta al QR del sticker. Se marca sola; si ya se usó una parte, corrige los kg.'
+      : 'Este navegador no lee QR desde la app. Escanea con la cámara del teléfono y abre el enlace: vuelve aquí con la bobina marcada. También sirve escribir el código.';
+    $('ctQr').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (hay) prenderCamara();
+  }
+  function prenderCamara() {
+    if (_cam.stream) { pararCamara(); return; }
+    var video = $('qrVideo'), det;
+    try { det = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { $('qrNota').textContent = 'Este equipo no puede leer QR. Escribe el código.'; return; }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then(function (s) {
+      // Cerró el escáner mientras el navegador pedía permiso: no dejarla prendida.
+      if (!_ct.escaneando || _cam.stream) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+      _cam.stream = s;
+      video.srcObject = s;
+      video.classList.remove('hidden');
+      $('btnQrCamara').textContent = 'Apagar la cámara';
+      var ver = function () {
+        if (_cam.stream !== s) return;
+        det.detect(video).then(function (xs) {
+          var t = xs.length ? xs[0].rawValue : '', ahora = Date.now();
+          // El mismo QR sigue frente a la cámara: no se lee de nuevo hasta que salga 2 s.
+          if (t && (t !== _cam.ultimo || ahora - _cam.ts > 2000)) registrarLectura(t);
+          if (t) { _cam.ultimo = t; _cam.ts = ahora; }
+        }).catch(function () { /* el video aún no tiene cuadro */ })
+          .then(function () { if (_cam.stream === s) _cam.timer = setTimeout(ver, 200); });
+      };
+      return video.play().then(ver);
+    }).catch(function () {
+      pararCamara();
+      $('qrNota').textContent = 'No se pudo prender la cámara. Da el permiso en el navegador, o escribe el código.';
+    });
+  }
+  /** Llegó por el enlace del sticker con un conteo escaneando en este equipo: marcarla. */
+  function lecturaDeEnlace() {
+    if (!bobinaQR || !_ct.escaneando || !_acero || _acero.sinCierre || !puede(session, 'invapr', 'E')) return;
+    var cod = bobinaQR;
+    bobinaQR = '';
+    try { history.replaceState(null, '', 'inventario.html'); } catch (e) { /* recargar la leería otra vez: queda en "ya estaba" */ }
+    $('acFiltro').value = '';
+    pintarAceroVista();
+    abrirConteo();
+    $('ctQr').classList.remove('hidden');
+    var hay = 'BarcodeDetector' in window;
+    $('btnQrCamara').classList.toggle('hidden', !hay);
+    registrarLectura(cod);
+  }
   function enchufarConteo() {
     $('btnAcLista').addEventListener('click', imprimirListaConteo);
     if (!puede(session, 'invapr', 'E')) { $('btnAcConteo').remove(); return; }
     $('btnAcConteo').addEventListener('click', abrirConteo);
-    $('btnCtCerrar').addEventListener('click', function () { $('acConteo').classList.add('hidden'); });
+    $('btnCtCerrar').addEventListener('click', function () { cerrarEscaner(); $('acConteo').classList.add('hidden'); });
+    $('btnCtQr').addEventListener('click', function () { if (_ct.escaneando && !$('ctQr').classList.contains('hidden')) cerrarEscaner(); else abrirEscaner(); });
+    $('btnQrCamara').addEventListener('click', prenderCamara);
+    $('btnQrCerrar').addEventListener('click', cerrarEscaner);
+    document.addEventListener('visibilitychange', function () { if (document.hidden && _cam.stream) pararCamara(); });
+    $('qrForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      if ($('qrCodigo').value.trim()) registrarLectura($('qrCodigo').value);
+      $('qrCodigo').value = '';
+    });
+    $('qrResultado').addEventListener('input', function (e) {
+      var f = e.target.getAttribute('data-qrkg');
+      if (!f) return;
+      _ct.marcas[f] = { esta: 'SI', kg: e.target.value.trim() };
+      guardarConteoLocal(); pintarConteo();
+    });
+    $('ctSoloFaltan').addEventListener('change', pintarConteo);
+    $('btnCtNoFaltan').addEventListener('click', function () {
+      var faltan = _acero.bobinas.filter(function (b) { return !(_ct.marcas[b.fila] || {}).esta; });
+      if (!faltan.length) { toast('No falta ninguna por marcar.', 'info'); return; }
+      if (!window.confirm('¿Marcar NO ESTÁ las ' + faltan.length + ' que faltan? Hazlo solo si ya las buscaron.')) return;
+      faltan.forEach(function (b) { _ct.marcas[b.fila] = { esta: 'NO', kg: '' }; });
+      guardarConteoLocal(); pintarConteo();
+    });
     $('ctFiltro').addEventListener('input', pintarConteo);
     $('btnCtCargar').addEventListener('click', cargarConteo);
     $('btnCtExtra').addEventListener('click', function () { $('ctExtras').insertAdjacentHTML('beforeend', extraConteoHtml({})); });
@@ -1470,6 +1731,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('.tab-panel'), function (p) {
       p.classList.toggle('active', p.id === 'panel-' + nombre);
     });
+    if (nombre !== 'acero' && _cam.stream) pararCamara();
     if (nombre === 'existencias' && !_stock) cargarStock();
     if (nombre === 'acero' && !_acero) cargarAceroVista();
     if (nombre === 'valoracion' && !_valor) cargarValor();
@@ -1570,6 +1832,17 @@
     // Acero (25-nov)
     $('btnRefrescarAc').addEventListener('click', cargarAceroVista);
     $('acFiltro').addEventListener('input', pintarAceroVista);
+    $('acCuerpo').addEventListener('change', function (ev) {
+      var campo = ev.target.getAttribute('data-acfil');
+      if (!campo) return;
+      _acFil[campo] = ev.target.value;
+      pintarAceroVista();
+      var s = $('acCuerpo').querySelector('[data-acfil="' + campo + '"]');
+      if (s) s.focus();
+    });
+    $('acCuerpo').addEventListener('click', function (ev) {
+      if (ev.target.closest('[data-acfilno]')) { _acFil = {}; pintarAceroVista(); }
+    });
     $('acCuerpo').addEventListener('click', function (e) {
       var b = e.target.closest('[data-bob]');
       if (b) { marcarBobina(b); return; }
