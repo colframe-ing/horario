@@ -530,6 +530,111 @@
     return r;
   }
 
+  // ── Comparar dos conteos (29-dic): el de QR contra el manual ────────────
+  // Cada uno vive en su equipo; uno se descarga y se abre en el otro. Nada de
+  // esto va al servidor: se compara, se corrige y se carga UN solo conteo.
+
+  /** Lo marcado en este equipo, para llevarlo al otro. */
+  function conteoAArchivo(bobinas, ct, corteBase, ahora) {
+    var porFila = {};
+    (bobinas || []).forEach(function (b) { porFila[b.fila] = b; });
+    return { tipo: 'conteo-acero', v: 1, creado: ahora, corteBase: corteBase || '', corte: ct.corte || '', quien: ct.quien || '',
+      inicio: ct.inicio || '', fin: ct.fin || '',
+      marcas: Object.keys(ct.marcas).filter(function (f) { return ct.marcas[f].esta; }).map(function (f) {
+        var b = porFila[f], m = ct.marcas[f];
+        return { fila: +f, codigo: b ? String(b.codigo) : '', esta: m.esta, kg: m.kg || '', kgApp: b ? b.kg : null };
+      }),
+      extras: ct.extras.filter(function (x) { return x.codigo; }).map(function (x) { return { codigo: String(x.codigo), kg: x.kg || '' }; }) };
+  }
+
+  /** Un archivo de conteo, revisado campo por campo. null si no lo es. */
+  function leerArchivoConteo(texto) {
+    var o;
+    try { o = JSON.parse(String(texto).replace(/^\uFEFF/, '')); } catch (e) { return null; }
+    if (!o || o.tipo !== 'conteo-acero' || !Array.isArray(o.marcas) || !Array.isArray(o.extras)) return null;
+    var t = function (v) { return v == null ? '' : String(v).slice(0, 120); };
+    var r = { quien: t(o.quien), corte: t(o.corte), corteBase: t(o.corteBase), inicio: t(o.inicio), fin: t(o.fin), marcas: {}, info: {}, extras: [] };
+    o.marcas.forEach(function (m) {
+      if (!m || !(+m.fila > 0) || (m.esta !== 'SI' && m.esta !== 'NO')) return;
+      r.marcas[+m.fila] = { esta: m.esta, kg: t(m.kg) };
+      r.info[+m.fila] = { codigo: t(m.codigo), kg: typeof m.kgApp === 'number' ? m.kgApp : null };
+    });
+    o.extras.forEach(function (x) { if (x && t(x.codigo).trim()) r.extras.push({ codigo: t(x.codigo).trim(), kg: t(x.kg) }); });
+    return r;
+  }
+
+  /**
+   * Este equipo contra el otro. "La vio" es SÍ; NO y sin marcar son "no la vio".
+   * difs = [{ codigo, tipo, aca, alla, kgAca, kgAlla }]:
+   *   SOLO_ACA / SOLO_ALLA la vio uno; KG la vieron los dos con kg distintos.
+   * `extra` si no estaba en la lista. Los kg sin escribir son los que dice la app.
+   */
+  function compararConteos(bobinas, ct, otro) {
+    var info = {}, r = { iguales: 0, difs: [], aca: { si: 0, kg: 0, sinMarcar: 0 }, alla: { si: 0, kg: 0, sinMarcar: 0 } };
+    Object.keys(otro.info || {}).forEach(function (f) { info[f] = { codigo: otro.info[f].codigo || 'fila ' + f, kg: otro.info[f].kg }; });
+    Object.keys(ct.marcas).forEach(function (f) { if (!info[f]) info[f] = { codigo: 'fila ' + f, kg: null }; });
+    (bobinas || []).forEach(function (b) { info[b.fila] = { codigo: String(b.codigo), kg: b.kg, b: b }; });
+    var poner = function (cod, a, b, kgApp, extra, bob) {
+      var kgDe = function (m) { var k = kgEscrito(m.kg); return isNaN(k) ? (kgApp == null ? null : +kgApp) : k; };
+      var va = a.esta === 'SI', vb = b.esta === 'SI', ka = va ? kgDe(a) : null, kb = vb ? kgDe(b) : null;
+      if (va) { r.aca.si++; r.aca.kg += ka || 0; } else if (!a.esta && !extra) r.aca.sinMarcar++;
+      if (vb) { r.alla.si++; r.alla.kg += kb || 0; } else if (!b.esta && !extra) r.alla.sinMarcar++;
+      var tipo = va && !vb ? 'SOLO_ACA' : vb && !va ? 'SOLO_ALLA' : va && ka !== kb ? 'KG' : '';
+      if (!tipo) { r.iguales++; return; }
+      r.difs.push({ codigo: cod, tipo: tipo, aca: a.esta || '', alla: b.esta || '', kgAca: ka, kgAlla: kb, extra: !!extra,
+                    sede: bob ? bob.sede : '', que: bob ? 'Cal ' + bob.calibre + ' · G' + bob.grado + ' · ' + bob.proveedor : '' });
+    };
+    Object.keys(info).forEach(function (f) {
+      poner(info[f].codigo, ct.marcas[f] || {}, otro.marcas[f] || {}, info[f].kg, false, info[f].b);
+    });
+    var ex = {};
+    var juntar = function (xs, lado) {
+      xs.forEach(function (x) {
+        var c = String(x.codigo || '').trim().toUpperCase();
+        if (c) (ex[c] = ex[c] || {})[lado] = { esta: 'SI', kg: x.kg };
+      });
+    };
+    juntar(ct.extras, 'a'); juntar(otro.extras, 'b');
+    Object.keys(ex).forEach(function (c) { poner(c, ex[c].a || {}, ex[c].b || {}, null, true, null); });
+    r.difs.sort(function (x, y) {
+      return String(x.sede).localeCompare(String(y.sede)) || x.codigo.localeCompare(y.codigo, 'es', { numeric: true });
+    });
+    return r;
+  }
+
+  /** Cuánto pasó entre la primera y la última marca: "42 min", "1 h 5 min". '' si no se sabe. */
+  function duracionConteo(inicio, fin) {
+    var min = Math.round((Date.parse(fin) - Date.parse(inicio)) / 60000);
+    if (!(min >= 0)) return '';
+    return min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + (min % 60) + ' min';
+  }
+
+  function comparacionHtml(r, ct, otro, corteBase) {
+    var lado = function (nom, x, c) {
+      var d = duracionConteo(c.inicio, c.fin);
+      return '<tr><td>' + nom + (c.quien ? ' <span class="und">' + esc(c.quien) + '</span>' : '') + '</td><td class="n">' + x.si + '</td><td class="n">' +
+        fmtNum(x.kg, 0) + '</td><td class="n">' + x.sinMarcar + '</td><td class="n">' + (d || '—') + '</td></tr>';
+    };
+    var h = '<div class="inv-sub">Comparación de los dos conteos</div>';
+    if (otro.corteBase && corteBase && otro.corteBase !== corteBase) h += '<div class="mes-alerta TOTAL">Los dos conteos parten de listas distintas: ya se cargó un conteo entre uno y otro.</div>';
+    h += '<div class="table-wrap"><table class="ex-tabla"><thead><tr><th>Conteo</th><th class="n">Están</th><th class="n">Kg</th><th class="n">Sin marcar</th><th class="n">Duró</th></tr></thead><tbody>' +
+      lado('Este equipo', r.aca, ct) + lado('El otro', r.alla, otro) +
+      '<tr><td><strong>Diferencia</strong></td><td class="n"><strong>' + conSigno(r.aca.si - r.alla.si) + '</strong></td><td class="n"><strong>' + conSigno(Math.round(r.aca.kg - r.alla.kg)) + '</strong></td><td></td><td></td></tr></tbody></table></div>';
+    if (!r.difs.length) return h + '<div class="mes-ok">Los dos conteos coinciden bobina por bobina.</div>';
+    var estado = function (v, kg) { return v === 'SI' ? 'SÍ' + (kg == null ? ', sin kg' : ' · ' + fmtNum(kg, 1) + ' kg') : v === 'NO' ? 'NO' : 'sin marcar'; };
+    [['SOLO_ACA', 'Solo la vio este equipo'], ['SOLO_ALLA', 'Solo la vio el otro'], ['KG', 'La vieron los dos, con kg distintos']].forEach(function (g) {
+      var xs = r.difs.filter(function (d) { return d.tipo === g[0]; });
+      if (!xs.length) return;
+      h += '<div class="inv-sub">' + g[1] + ' (' + xs.length + ')</div>' + xs.map(function (d) {
+        return '<div class="cmp-fila"><div class="ct-cod"><strong>' + esc(d.codigo) + '</strong>' + (d.extra ? ' <span class="und">no estaba en la lista</span>' : '') +
+          '<div class="und">' + esc([d.sede ? sedeCorta(d.sede) : '', d.que].filter(Boolean).join(' · ')) + '</div>' +
+          '<div>Aquí: ' + estado(d.aca, d.kgAca) + ' — Otro: ' + estado(d.alla, d.kgAlla) + '</div></div>' +
+          (d.extra ? '' : '<button type="button" class="btn btn-ghost btn-sm" data-cmpver="' + esc(d.codigo) + '">Ver</button>') + '</div>';
+      }).join('');
+    });
+    return h + '<p class="inv-nota">Coinciden ' + r.iguales + '. Revisa estas en planta, corrige <strong>en este equipo</strong> y carga solo este conteo.</p>';
+  }
+
   /** Las que se marcaron SÍ y ya no salen en la lista (les dieron de baja y se recargó): el servidor pregunta por ellas. */
   function marcasSinLista(bobinas, marcas) {
     var hay = {};
@@ -1386,6 +1491,14 @@
   var _ct = { marcas: {}, extras: [] };   // lo escrito; se guarda en este equipo
   try { _ct = Object.assign(_ct, JSON.parse(localStorage.getItem(CT_CLAVE) || '{}')); } catch (e) { /* vacío */ }
   function guardarConteoLocal() {
+    // De la primera marca a la última: cuánto tomó (para comparar QR y manual).
+    // Corregir una después no lo alarga: solo cuenta marcar una más.
+    var n = Object.keys(_ct.marcas).length + _ct.extras.length;
+    if (n > (_ct.n || 0)) {
+      _ct.fin = new Date().toISOString();
+      if (!_ct.inicio) _ct.inicio = _ct.fin;
+      _ct.n = n;
+    }
     try { localStorage.setItem(CT_CLAVE, JSON.stringify(_ct)); } catch (e) { /* sin espacio: sigue en memoria */ }
   }
 
@@ -1418,6 +1531,37 @@
   function pintarResumenConteo() {
     var r = resumenConteo(_acero.bobinas, _ct.marcas);
     $('ctResumen').innerHTML = '<strong>' + r.si + '</strong> están · <strong>' + r.no + '</strong> no están · <strong>' + r.faltan + '</strong> sin marcar · ' + fmtNum(r.kg, 0) + ' kg';
+    if (_otro) $('ctComparar').innerHTML = comparacionHtml(compararConteos(_acero.bobinas, _ct, _otro), _ct, _otro, _acero.corte);
+  }
+  var _otro = null;   // el conteo del otro equipo, ya leído
+  function descargarConteo() {
+    leerExtrasConteo();
+    if (!Object.keys(_ct.marcas).length && !_ct.extras.length) { toast('Todavía no hay nada marcado.', 'warning'); return; }
+    var quien = String(_ct.quien || 'sin nombre').replace(/[^A-Za-z0-9áéíóúñÁÉÍÓÚÑ]+/g, '_').slice(0, 40);
+    var txt = JSON.stringify(conteoAArchivo(_acero.bobinas, _ct, _acero.corte, new Date().toISOString()));
+    descargarBase64(btoa(unescape(encodeURIComponent(txt))), 'Conteo_acero_' + hoyBogota() + '_' + quien + '.json', 'application/json');
+  }
+  function abrirOtroConteo(archivo) {
+    if (!archivo) return;
+    archivo.text().then(function (t) {
+      var o = leerArchivoConteo(t);
+      if (!o) { toast('Ese archivo no es un conteo de acero descargado de aquí.', 'warning', 6000); return; }
+      leerExtrasConteo();
+      _otro = o;
+      pintarResumenConteo();
+      $('ctComparar').scrollIntoView({ behavior: 'smooth' });
+    }).catch(function () { toast('No se pudo leer el archivo.', 'error'); });
+  }
+  function borrarConteo() {
+    var n = Object.keys(_ct.marcas).length + _ct.extras.length;
+    if (!n) { toast('No hay nada marcado.', 'info'); return; }
+    if (!window.confirm('¿Borrar todo lo marcado en este equipo (' + n + ')? No se puede recuperar.')) return;
+    cerrarEscaner();
+    _ct = { marcas: {}, extras: [] };
+    ponerPreguntas([]);
+    ['ctCorte', 'ctQuien', 'ctFiltro'].forEach(function (i) { $(i).value = ''; });
+    $('ctExtras').innerHTML = extraConteoHtml({});
+    guardarConteoLocal(); pintarConteo();
   }
   function leerExtrasConteo() {
     _ct.extras = Array.prototype.map.call(document.querySelectorAll('#ctExtras .ct-extra'), function (f) {
@@ -1450,6 +1594,7 @@
         guardarConteoLocal();
         ponerPreguntas([]);
         cerrarEscaner();
+        _otro = null; $('ctComparar').innerHTML = '';
         $('acConteo').classList.add('hidden');
         $('ctListo').innerHTML = '<div class="mes-ok">' + esc(res.mensaje) +
           (res.noRegistradas.length ? '\n' + esc('Falta registrar como recepción: ' + res.noRegistradas.join(', ')) : '') +
@@ -1572,6 +1717,17 @@
     $('btnCtCerrar').addEventListener('click', function () { cerrarEscaner(); $('acConteo').classList.add('hidden'); });
     $('btnCtQr').addEventListener('click', function () { if (_ct.escaneando && !$('ctQr').classList.contains('hidden')) cerrarEscaner(); else abrirEscaner(); });
     $('btnQrCamara').addEventListener('click', prenderCamara);
+    $('btnCtDescargar').addEventListener('click', descargarConteo);
+    $('btnCtBorrar').addEventListener('click', borrarConteo);
+    $('btnCtComparar').addEventListener('click', function () { $('ctOtro').value = ''; $('ctOtro').click(); });
+    $('ctOtro').addEventListener('change', function () { abrirOtroConteo(this.files[0]); });
+    $('ctComparar').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-cmpver]');
+      if (!b) return;
+      $('ctFiltro').value = b.getAttribute('data-cmpver'); $('ctSoloFaltan').checked = false;
+      pintarConteo();
+      $('ctFiltro').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
     $('btnQrCerrar').addEventListener('click', cerrarEscaner);
     document.addEventListener('visibilitychange', function () { if (document.hidden && _cam.stream) pararCamara(); });
     $('qrForm').addEventListener('submit', function (e) {
@@ -1596,7 +1752,7 @@
     $('ctFiltro').addEventListener('input', pintarConteo);
     $('btnCtCargar').addEventListener('click', cargarConteo);
     $('btnCtExtra').addEventListener('click', function () { $('ctExtras').insertAdjacentHTML('beforeend', extraConteoHtml({})); });
-    $('ctExtras').addEventListener('input', function () { leerExtrasConteo(); guardarConteoLocal(); });
+    $('ctExtras').addEventListener('input', function () { leerExtrasConteo(); guardarConteoLocal(); pintarResumenConteo(); });
     $('ctCorte').addEventListener('change', function () { _ct.corte = this.value; guardarConteoLocal(); });
     $('ctQuien').addEventListener('change', function () { _ct.quien = this.value; guardarConteoLocal(); });
     $('btnCtTodas').addEventListener('click', function () {
