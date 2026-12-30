@@ -1939,6 +1939,9 @@
     RECEPCION_APROBADA:         { txt: 'Recepción aprobada',         color: '#16A34A', g: 'Inventario (hoja AuditoriaRemisiones)' },
     RECEPCION_RECHAZADA:        { txt: 'Recepción rechazada',        color: '#DC2626', g: 'Inventario (hoja AuditoriaRemisiones)' },
     // Parcial, Consumido, Descartado o la corrección de Dirección (25-nov): el detalle dice antes y después.
+    FLEJE_MARCADO:              { txt: 'Fleje marcado al bajarlo',   color: '#D97706', g: 'Inventario (hoja AuditoriaRemisiones)' },
+    FLEJE_DESHECHO:             { txt: 'Marca de fleje deshecha',    color: '#6B7280', g: 'Inventario (hoja AuditoriaRemisiones)' },
+    FLEJE_AVISO_REVISADO:       { txt: 'Aviso de fleje revisado',    color: '#16A34A', g: 'Inventario (hoja AuditoriaRemisiones)' },
     BOBINA_MARCADA:             { txt: 'Bobina marcada',             color: '#D97706', g: 'Inventario (hoja AuditoriaRemisiones)' },
     // De una sede a otra (26-nov): el detalle dice antes y después.
     BOBINA_TRASLADADA:          { txt: 'Bobina trasladada',          color: '#2563EB', g: 'Inventario (hoja AuditoriaRemisiones)' },

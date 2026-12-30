@@ -2279,7 +2279,8 @@
         </td>
         <td>${prodCell}</td>
         <td><input type="text" data-f="unidad" data-i="${i}" value="${esc(l.unidad)}"></td>
-        <td><input type="number" step="0.01" min="0" data-f="cantidad" data-i="${i}" value="${esc(l.cantidad)}" ${limitadosDeshabilitados ? 'disabled' : ''}></td>
+        <td><input type="number" step="0.01" min="0" data-f="cantidad" data-i="${i}" value="${esc(l.cantidad)}" ${limitadosDeshabilitados ? 'disabled' : ''}>
+            <div class="cant-total" data-tot="${i}" title="Suma de este ítem en toda la remisión"></div></td>
         <td><input type="number" step="0.01" min="0" data-f="pesoKg" data-i="${i}" value="${esc(l.pesoKg)}"
                    class="${kitSinPeso ? 'peso-req' : ''}"
                    title="${kitSinPeso ? 'Obligatorio: es el dato que se factura' : ''}" ${limitadosDeshabilitados ? 'disabled' : ''}>${sug}</td>
@@ -2499,7 +2500,43 @@
     toast(`${p.desc} normalmente va con ${req.desc}. Considera agregarlo.`, 'warning', 6000);
   }
 
+  /** El mismo ítem partido en varias líneas (una por caja): cuánto suma en toda
+   *  la remisión. Devuelve una entrada por línea: { total, lineas }, o null si
+   *  el ítem no está repartido. Un ítem es el mismo si coinciden el producto (o
+   *  la descripción, en una línea libre) y la unidad: 5 m no se suman con 5 un.
+   *  Solo cuentan las líneas con cantidad, pero la que aún está vacía también
+   *  recibe el total: es la que se está por llenar. */
+  function totalesPorItem(detalle) {
+    const clave = l => {
+      const que = l.idProducto ? 'P|' + String(l.idProducto).trim()
+        : (normTxt(l.descripcion) ? 'L|' + normTxt(l.descripcion) : '');
+      return que && que + '|' + normTxt(l.unidad);
+    };
+    const suma = new Map();
+    detalle.forEach(l => {
+      const k = clave(l), c = num(l.cantidad);
+      if (!k || !(c > 0)) return;
+      const s = suma.get(k) || { total: 0, lineas: 0 };
+      s.total += c; s.lineas++;
+      suma.set(k, s);
+    });
+    return detalle.map(l => {
+      const s = suma.get(clave(l));
+      return s && s.lineas > 1 ? s : null;
+    });
+  }
+
+  /** Pinta esos totales bajo cada cantidad, sin rehacer la fila (el foco). */
+  function pintarTotalesPorItem() {
+    const tot = totalesPorItem(doc._detalle);
+    $('bodyLineas').querySelectorAll('[data-tot]').forEach(el => {
+      const t = tot[parseInt(el.dataset.tot)];
+      el.textContent = t ? 'Total ' + fmtNum(t.total) + ' en ' + t.lineas + ' líneas' : '';
+    });
+  }
+
   function actualizarTotales() {
+    pintarTotalesPorItem();
     let peso = 0, faltan = 0;
     doc._detalle.forEach(l => {
       peso += num(l.pesoKg);

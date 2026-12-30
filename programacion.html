@@ -289,6 +289,12 @@
 
   <div class="admin-main admin-panel">
 
+    <!-- Lo que avisan los operarios al escanear un fleje (30-dic, PLAN_FLEJES). Nunca mueve la cola. -->
+    <details class="cola-card higiene" id="flejesCard" style="display:none;" open>
+      <summary style="justify-content:flex-start;gap:8px;"><span>Flejes gastados en otro proyecto <span id="flejesResumen" style="font-weight:600;color:#92400E;"></span></span></summary>
+      <div id="flejesLista" style="margin-top:12px;"></div>
+    </details>
+
     <!-- Alertas de higiene: huecos en cotizar→programar→producir (minimizada por defecto) -->
     <details class="cola-card higiene" id="higieneCard" style="display:none;">
       <summary style="font-size:0.82rem;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--cf-dark);">

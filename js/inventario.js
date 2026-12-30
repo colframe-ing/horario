@@ -382,6 +382,10 @@
       (cambios ? ': ' + esc(cambios) + '.' : ', sin cambios.') +
       (a.fueraPlanta && a.fueraPlanta.bobinas ? ' Fuera de planta (Bogotá): ' + a.fueraPlanta.bobinas + ' · ' + fmtNum(a.fueraPlanta.kg, 0) + ' kg, aparte.' : '') +
       '</p>';
+    if (a.porConfirmar && a.porConfirmar.bobinas) {
+      h += '<p class="inv-nota"><strong>' + a.porConfirmar.bobinas + (a.porConfirmar.bobinas === 1 ? ' empezada' : ' empezadas') + ' con los kg por confirmar</strong>: cuentan con sus últimos kg conocidos (' +
+        fmtNum(a.porConfirmar.kg, 0) + ' kg), así que el total está algo alto. En el conteo se escriben los que quedan.</p>';
+    }
     h += '<div class="table-card"><div class="table-wrap"><table class="ex-tabla"><thead><tr>' +
       '<th>Calibre</th><th>Grado</th><th>Galvanizado</th><th class="n">Bobinas</th><th class="n">Kg</th>' + (val ? '<th class="n">Valor</th>' : '') +
       '</tr></thead><tbody>' + (a.grupos || []).map(function (g) {
@@ -435,7 +439,7 @@
       var marcada = !!sel[b.codigo];
       return '<div class="ac-bob' + (marcada ? ' sel' : '') + '"><div class="ac-bob-top">' +
         '<label class="ac-check" title="Seleccionar"><input type="checkbox" data-acsel="' + cod + '"' + (marcada ? ' checked' : '') + '> <strong>' + cod + '</strong></label>' +
-        (b.nueva ? ' <span class="und">nueva</span>' : '') + (parcial ? ' <span class="ex-estado BAJO">Parcial</span>' : '') +
+        (b.nueva ? ' <span class="und">nueva</span>' : '') + (parcial ? ' <span class="ex-estado BAJO">' + (b.porConfirmar ? 'Empezada, kg por confirmar' : 'Parcial') + '</span>' : '') +
         '<span class="ac-kg">' + fmtNum(b.kg, 0) + ' kg' + (parcial ? ' <span class="und">de ' + fmtNum(b.pesoKg, 0) + '</span>' : '') + '</span></div>' +
         '<div class="rec-meta"><strong>📍 ' + esc(sedeCorta(b.sede)) + '</strong> · Cal ' + esc(b.calibre) + ' · G' + esc(b.grado) + ' · ' +
         esc(b.galvanizado) + (b.ancho == null ? '' : ' · <strong>' + esc(b.ancho) + ' mm</strong>') + ' · ' + esc(b.proveedor) + ' · ingresó ' + esc(fechaCorta(b.fechaIngreso)) + '</div>' +
@@ -740,8 +744,8 @@
       };
       return h + '<div class="ct-fila"><div class="ct-cod"><strong>' + esc(b.codigo) + '</strong>' +
         '<div class="und">' + (b.ancho == null ? '' : esc(b.ancho) + ' mm · ') + esc(b.proveedor) + ' · ' + fmtNum(b.kg, 0) + ' kg' +
-        (b.estado === 'Parcial' ? ' (parcial)' : '') + '</div></div>' + bt('SI', 'SÍ') + bt('NO', 'NO') +
-        '<input type="text" inputmode="decimal" data-ctkg="' + esc(b.fila) + '" value="' + esc(m.kg == null ? '' : m.kg) + '" placeholder="' + esc(Math.round(b.kg)) +
+        (b.porConfirmar ? ' · <strong>empezada: escribe los kg</strong>' : b.estado === 'Parcial' ? ' (parcial)' : '') + '</div></div>' + bt('SI', 'SÍ') + bt('NO', 'NO') +
+        '<input type="text" inputmode="decimal" data-ctkg="' + esc(b.fila) + '" value="' + esc(m.kg == null ? '' : m.kg) + '" placeholder="' + (b.porConfirmar ? 'kg' : esc(Math.round(b.kg))) +
         '" aria-label="Kg actuales de ' + esc(b.codigo) + '"' + (m.esta === 'NO' ? ' disabled' : '') + '></div>';
     }).join('') || '<p class="inv-nota">' + (soloFaltan && !filtro ? 'No falta ninguna por marcar.' : 'Ninguna bobina coincide con la búsqueda.') + '</p>';
   }

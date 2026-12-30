@@ -10,8 +10,9 @@
 <body>
   <!-- La página del QR de cada bobina (25-nov, PLAN_ETIQUETAS_ACERO). El sticker
        lleva "b.html?CODIGO": corto a propósito, para que el QR tenga cuadros
-       grandes. Lleva a la pestaña Acero con esa bobina. Sin sesión, al login, y
-       el login vuelve aquí (ver `destinoTrasLogin` en api.js). -->
+       grandes. Lleva a fleje.html (30-dic, PLAN_FLEJES): se terminó o se guarda
+       empezado. Con un conteo escaneando en este equipo, a la pestaña Acero, que
+       la marca SÍ. Sin sesión, fleje.html pide el login y vuelve. -->
   <p id="msg">Abriendo la bobina…</p>
   <script>
     (function () {
@@ -25,12 +26,9 @@
         document.getElementById('msg').textContent = 'Este enlace no es de una bobina de COLFRAME.';
         return;
       }
-      var destino = 'inventario.html?bobina=' + encodeURIComponent(codigo);
-      var sesion = null;
-      try { sesion = JSON.parse(localStorage.getItem('cf_session')); } catch (e) { sesion = null; }
-      if (sesion && sesion.token) { location.replace(destino); return; }
-      try { sessionStorage.setItem('cf_volver', destino); } catch (e) { /* sin almacenamiento: entra y la busca a mano */ }
-      location.replace('index.html');
+      var contando = false;
+      try { contando = !!(JSON.parse(localStorage.getItem('cf_conteo_acero')) || {}).escaneando; } catch (e) { contando = false; }
+      location.replace((contando ? 'inventario.html?bobina=' : 'fleje.html?f=') + encodeURIComponent(codigo));
     })();
   </script>
 </body>

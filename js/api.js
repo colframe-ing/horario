@@ -135,13 +135,13 @@ function paginaInicio(s) {
 /**
  * Adónde ir al entrar (25-nov). Si se llegó al login desde el QR de una bobina
  * (b.html guarda `cf_volver`), a esa bobina; si no, a la página de inicio del
- * rol. Solo se acepta un enlace a una bobina de la pestaña Acero: `cf_volver`
+ * rol. Solo se acepta un enlace a una bobina (Acero o fleje.html): `cf_volver`
  * no puede mandar a ninguna otra parte (ni a otro sitio).
  */
 function destinoTrasLogin(s) {
   var v = '';
   try { v = sessionStorage.getItem('cf_volver') || ''; sessionStorage.removeItem('cf_volver'); } catch (e) { v = ''; }
-  if (/^inventario\.html\?bobina=[A-Za-z0-9%._\-]{1,120}$/.test(v)) return v;
+  if (/^(inventario\.html\?bobina|fleje\.html\?f)=[A-Za-z0-9%._\-]{1,120}$/.test(v)) return v;
   return paginaInicio(s);
 }
 
@@ -576,6 +576,15 @@ async function apiInvBobinasLote(token, codigos, accion, extra) {
 async function apiInvAceroOpciones(token, opciones) {
   return apiCall('inv_acero_opciones', { token, opciones });
 }
+// El QR del fleje en producción (30-dic, PLAN_FLEJES).
+async function apiFlejeVer(token, codigo) { return apiCall('fleje_ver', { token, codigo }); }
+async function apiFlejeMarcar(token, m) {
+  return apiCall('fleje_marcar', { token, clientId: m.clientId, codigo: m.codigo, estado: m.estado, proyectoId: m.proyectoId, otro: m.otro, nota: m.nota, marcadoTs: m.marcadoTs });
+}
+async function apiFlejeDeshacer(token, id) { return apiCall('fleje_deshacer', { token, id }); }
+async function apiFlejeRecordar(token) { return apiCall('fleje_recordar', { token }); }
+async function apiFlejeAvisos(token) { return apiCall('fleje_avisos', { token }); }
+async function apiFlejeAvisoResolver(token, id, proyectoId) { return apiCall('fleje_aviso_resolver', { token, id, proyectoId }); }
 async function apiInvBobinaMarcar(token, codigo, estado, kg) {
   return apiCall('inv_bobina_marcar', { token, codigo, estado, kg: kg == null ? '' : kg });
 }

@@ -960,6 +960,37 @@
   // ── Alertas de higiene (huecos cotizar→programar→producir) ──
   // Solo lectura, sin acciones optimistas: se pide una vez al iniciar y con el
   // botón "Revisar" — no está atada al ciclo de reconciliación de la cola.
+  // ── Avisos de flejes (30-dic, PLAN_FLEJES) ──────────────────────────────
+  // El operario dijo que el fleje se gastó en un proyecto que no está en
+  // producción. Aquí se confirma en cuál fue; la cola se ajusta aparte, a mano.
+  function cargarFlejes(){
+    apiFlejeAvisos(token).then(renderFlejes).catch(function(e){ if(e && e.tipo==='auth') manejarError(e); });
+  }
+  function renderFlejes(r){
+    var av = r.avisos || [], puedeRevisar = puede(session, 'prod', 'E');
+    document.getElementById('flejesCard').style.display = av.length ? '' : 'none';
+    document.getElementById('flejesResumen').textContent = '('+av.length+(av.length===1?' por revisar)':' por revisar)');
+    document.getElementById('flejesLista').innerHTML = av.map(function(a){
+      var ps = (r.proyectos||[]).slice();
+      if(a.proyectoId && !ps.some(function(p){ return p.id===a.proyectoId; })) ps.unshift({ id:a.proyectoId, nombre:a.proyecto, cb:'' });
+      return '<div class="cola-row" style="flex-wrap:wrap;"><div class="cola-main" style="min-width:240px;">'+
+        '<div style="font-size:0.86rem;line-height:1.45;"><strong>'+esc(a.quien||'Un operario')+'</strong> dice que el fleje <strong>'+esc(a.codigo)+'</strong> se gastó en <strong>'+esc(a.proyecto||'(no dijo cuál)')+'</strong>'+
+          (a.enProduccion ? '; en producción estaba '+esc(a.enProduccion) : '; no había ninguno en producción')+'.</div>'+
+        '<div class="cola-meta">'+esc(a.ts)+' · '+(a.estado==='Consumido'?'se terminó':'se guardó empezado')+(a.nota?' · “'+esc(a.nota)+'”':'')+'</div></div>'+
+        (puedeRevisar ? '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><select data-flsel="'+esc(a.id)+'" aria-label="Proyecto del fleje '+esc(a.codigo)+'" style="max-width:220px;padding:7px;border:1px solid var(--cf-gray-mid);border-radius:8px;font-family:inherit;">'+
+          (a.proyectoId ? '' : '<option value="">'+esc(a.proyecto||'Sin proyecto')+' (sin vincular)</option>')+
+          ps.map(function(p){ return '<option value="'+esc(p.id)+'"'+(p.id===a.proyectoId?' selected':'')+'>'+esc(p.nombre)+(p.cb?' · CB'+esc(p.cb):'')+'</option>'; }).join('')+
+          '</select><button class="btn btn-primary btn-sm" data-flok="'+esc(a.id)+'">Listo</button></div>' : '')+'</div>';
+    }).join('') + (av.length && puedeRevisar ? '<p class="cola-meta" style="margin-top:8px;">Deja el proyecto en que se gastó de verdad y toca Listo. Esto no cambia la cola: si hay que cambiar lo que está en producción, hazlo abajo.</p>' : '');
+  }
+  function revisarFleje(b){
+    var id = b.getAttribute('data-flok');
+    var sel = document.querySelector('[data-flsel="'+CSS.escape(id)+'"]');
+    b.disabled = true;
+    apiFlejeAvisoResolver(token, id, sel ? sel.value : '').then(function(){ toast('Revisado.', 'success'); cargarFlejes(); })
+      .catch(function(e){ b.disabled = false; manejarError(e); cargarFlejes(); });
+  }
+
   function cargarHigiene(){
     apiProdAlertasHigiene(token).then(renderHigiene).catch(function(e){
       if(e && e.tipo==='auth') manejarError(e);   // solo interrumpe si la sesión venció
@@ -2404,6 +2435,8 @@
     }
     cargar();
     cargarHigiene();
+    cargarFlejes();
+    document.getElementById('flejesLista').addEventListener('click', function(e){ var b = e.target.closest('[data-flok]'); if(b) revisarFleje(b); });
   }
   init();
 })();
