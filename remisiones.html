@@ -353,9 +353,28 @@
                nombre o del código y el navegador filtra. -->
           <div class="form-group">
             <label for="edCliente">Cliente <span class="pista">escribe para buscar</span></label>
-            <input type="text" id="edCliente" list="listaClientes" autocomplete="off"
-                   placeholder="Nombre o código del cliente…">
+            <div style="display:flex;gap:6px;">
+              <input type="text" id="edCliente" list="listaClientes" autocomplete="off" style="flex:1;min-width:0;"
+                     placeholder="Nombre o código del cliente…">
+              <button type="button" id="btnCliNuevo" class="btn btn-ghost btn-sm" title="Crear un cliente que no está en la lista">+ Nuevo</button>
+            </div>
             <datalist id="listaClientes"></datalist>
+            <div id="edCliNuevoForm" class="oculto" style="border:1px dashed var(--cf-gray-mid);border-radius:8px;padding:10px;margin-top:8px;">
+              <div class="ed-grid">
+                <div class="form-group" style="grid-column:1/-1;"><label for="cnNombre">Nombre del cliente *</label><input type="text" id="cnNombre"></div>
+                <div class="form-group"><label for="cnNit">NIT o CC</label><input type="text" id="cnNit" placeholder="900123456-7"></div>
+                <div class="form-group"><label for="cnRazon">Razón social</label><input type="text" id="cnRazon" placeholder="Si es distinta al nombre"></div>
+                <div class="form-group"><label for="cnDireccion">Dirección</label><input type="text" id="cnDireccion"></div>
+                <div class="form-group"><label for="cnCiudad">Ciudad</label><input type="text" id="cnCiudad"></div>
+                <div class="form-group"><label for="cnTelefono">Teléfono</label><input type="text" inputmode="tel" id="cnTelefono"></div>
+                <div class="form-group"><label for="cnCodigo">Código</label><input type="text" id="cnCodigo" inputmode="numeric" placeholder="Automático"></div>
+              </div>
+              <p class="pista" id="cnPista" style="margin:6px 0 0;"></p>
+              <div style="display:flex;gap:8px;margin-top:8px;">
+                <button type="button" id="btnCnGuardar" class="btn btn-primary btn-sm">Crear cliente</button>
+                <button type="button" id="btnCnCancelar" class="btn btn-ghost btn-sm">Cancelar</button>
+              </div>
+            </div>
           </div>
           <div class="form-group">
             <label for="edNit">Facturar a (NIT)</label>

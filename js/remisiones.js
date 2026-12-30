@@ -738,6 +738,8 @@
     }
     // Los buscadores muestran "CÓDIGO · Descripción"; el código real vive en doc.
     set('edCliente', textoDe(itemsClientes, doc.codCliente));
+    ocultarFormCliNuevo();
+    $('btnCliNuevo').classList.toggle('oculto', doc._puedeEditar === false);
     pintarNits(doc.codCliente, doc.nit);
     set('edRazon', doc.razonSocial); set('edDireccion', doc.direccion);
     set('edCiudad', doc.ciudad); set('edTelefono', doc.telefono);
@@ -969,10 +971,11 @@
     const c = cliIdx[cod];
     const aviso = $('edNitAviso');
     ocultarFormNitNuevo();
+    if (c) ocultarFormCliNuevo();
     if (!cod) { pintarNits('', ''); return; }
     if (!c) {
       $('edNit').innerHTML = '<option value="">— Cliente no reconocido —</option>';
-      aviso.textContent = 'No encontré ese cliente. Elige uno de la lista o escribe su código.';
+      aviso.textContent = 'No encontré ese cliente. Elige uno de la lista, o créalo con "+ Nuevo".';
       aviso.classList.remove('oculto');
       $('btnNitNuevo').classList.add('oculto');
       return;
@@ -1037,6 +1040,81 @@
     if (n.dir) $('edDireccion').value = n.dir;
     if (n.ciudad) $('edCiudad').value = n.ciudad;
   }
+
+  // ── Crear un cliente sin salir de la remisión (30-dic) ───────────────────
+  const CAMPOS_CLI = ['cnNombre', 'cnNit', 'cnRazon', 'cnDireccion', 'cnCiudad', 'cnTelefono', 'cnCodigo'];
+  function ocultarFormCliNuevo() {
+    $('edCliNuevoForm').classList.add('oculto');
+    CAMPOS_CLI.forEach(id => { $(id).value = ''; });
+  }
+
+  /** Deja elegido un cliente del catálogo, como si se hubiera escogido de la lista. */
+  function elegirCliente(cod) {
+    $('edCliente').value = textoDe(itemsClientes, cod);
+    $('edCliente').dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  onClick('btnCliNuevo', () => {
+    if (!$('edCliNuevoForm').classList.contains('oculto')) { ocultarFormCliNuevo(); return; }
+    const escrito = $('edCliente').value.trim(), c = cliIdx[codDe(escrito)];
+    // Lo que se alcanzó a escribir en el buscador se aprovecha. Un código que
+    // está en la lista sin nombre también: guardar aquí le pone el nombre.
+    if (c && !c.nombre) $('cnCodigo').value = c.cod;
+    else if (!c) $(/^\d+$/.test(escrito) ? 'cnCodigo' : 'cnNombre').value = escrito;
+    $('cnPista').textContent = doc && doc.cotizacionArchivo
+      ? 'Sin código, toma el de la cotización vinculada.'
+      : 'Si ya tiene cotización, vincúlala primero o escribe su código (546.2_192_… → 192). Si no, se asigna solo.';
+    $('edCliNuevoForm').classList.remove('oculto');
+    $('cnNombre').focus();
+  });
+  onClick('btnCnCancelar', ocultarFormCliNuevo);
+
+  onClick('btnCnGuardar', async () => {
+    const v = id => $(id).value.trim();
+    if (!v('cnNombre')) { toast('Falta el nombre del cliente.', 'warning'); $('cnNombre').focus(); return; }
+    const btn = $('btnCnGuardar'), abierta = doc;
+    btn.disabled = true; btn.textContent = 'Creando…';
+    try {
+      const telefono = v('cnTelefono'), direccion = v('cnDireccion');
+      const res = await apiRemClienteCrear(token, {
+        nombre: v('cnNombre'), nit: v('cnNit'), razonSocial: v('cnRazon'), direccion, telefono,
+        ciudad: v('cnCiudad'), codCliente: v('cnCodigo'), archivo: (doc && doc.cotizacionArchivo) || '',
+      });
+      const d = res.duplicado;
+      if (d) {
+        const porque = { nombre: 'Ya hay un cliente con ese nombre', nit: 'Ese NIT ya es de un cliente',
+                         codigo: 'Ese código (el escrito o el de la cotización) ya es de otro cliente' }[d.motivo];
+        const usar = await confirmar({ titulo: 'Ese cliente ya existe', btnOk: 'Usar ese cliente',
+          mensaje: porque + ': ' + d.cod + SEP + (d.nombre || '(sin nombre)') + '.' });
+        if (doc !== abierta) return;
+        if (usar) {
+          if (!cliIdx[d.cod]) await cargarMaestros(true);
+          elegirCliente(d.cod);
+        } else if (d.motivo === 'codigo' && d.libre) {
+          $('cnCodigo').value = d.libre;
+          toast('Si es otro cliente, créalo con el código ' + d.libre + ', que está libre.', 'info');
+        }
+        return;
+      }
+      // Entra a la lista sin volver a bajar todo el catálogo.
+      const c = res.cliente;
+      M.clientes = (M.clientes || []).filter(x => x.cod !== c.cod).concat([c]);
+      cliIdx[c.cod] = c;
+      poblarBuscadores();
+      if (doc !== abierta) return;
+      // Con otro cliente elegido antes, su dirección y su teléfono no pueden
+      // quedar en la remisión del nuevo. Sin otro, lo escrito a mano se respeta.
+      const antes = cliIdx[codDe($('edCliente').value)];
+      const deOtro = !!antes && antes.cod !== c.cod;
+      elegirCliente(c.cod);
+      if (!c.nits.length) $('edRazon').value = c.nombre;
+      if (direccion || deOtro) $('edDireccion').value = direccion;
+      if (telefono || deOtro) $('edTelefono').value = telefono;
+      marcarSucio();
+      toast((res.completado ? 'Cliente completado: ' : 'Cliente creado: ') + c.cod + SEP + c.nombre, 'success');
+    } catch (e) { manejarError(e, 'cliente-nuevo'); }
+    finally { btn.disabled = false; btn.textContent = 'Crear cliente'; }
+  });
 
   // ── Agregar entidad de facturación nueva (NIT/razón social) ──────────────
   // Casos como un cliente-fondo que agrupa muchos constructores: cada despacho

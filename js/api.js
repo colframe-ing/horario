@@ -788,6 +788,11 @@ async function apiRemItemDividir(token, docId, item, partes) {
 async function apiRemClienteNitAgregar(token, codCliente, entidad) {
   return apiCall('remision_cliente_nit_agregar', { token, codCliente, ...entidad });
 }
+// Crea el cliente (o completa el que ya tenía código sin nombre) desde el
+// formulario. Si ya existe vuelve { duplicado: {cod, nombre, motivo, libre} }.
+async function apiRemClienteCrear(token, datos) {
+  return apiCall('remision_cliente_crear', { token, ...datos });
+}
 // Admin: asigna el consecutivo RM- y escribe los movimientos de inventario.
 async function apiRemConciliar(token, docId) {
   return apiCall('remision_conciliar', { token, docId });
